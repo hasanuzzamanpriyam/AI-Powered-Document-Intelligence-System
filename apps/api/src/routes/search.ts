@@ -74,6 +74,10 @@ export async function searchRoutes(fastify: FastifyInstance): Promise<void> {
     let joinEmbedding = "LEFT JOIN document_embeddings de ON de.document_id = d.id";
     let orderBy = "ORDER BY d.created_at DESC";
 
+    // Save filter params for count query (before adding embedding vector)
+    const filterParams = [...params];
+    const filterParamCount = i;
+
     // Semantic search (pgvector) when query text provided
     if (searchText && semantic) {
       try {
@@ -98,8 +102,9 @@ export async function searchRoutes(fastify: FastifyInstance): Promise<void> {
       ${joinEmbedding}
     `;
 
+    // Count query uses only filter params (no embedding vector)
     const countSql = `SELECT COUNT(*)::int AS count ${fromClause} ${whereClause}`;
-    const countResult = await query<{ count: number }>(countSql, params);
+    const countResult = await query<{ count: number }>(countSql, filterParams);
     const total = countResult.rows[0]?.count ?? 0;
 
     const dataSql = `
