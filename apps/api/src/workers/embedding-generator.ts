@@ -34,14 +34,15 @@ export async function processEmbeddingJob(job: Job<EmbeddingJobData>): Promise<{
     const contentSummary = textContent.substring(0, 500);
 
     // Step 3: Save to database (upsert by document_id)
+    const vectorLiteral = `[${embedding.join(",")}]`;
     await query(
       `INSERT INTO document_embeddings (document_id, embedding, content_summary)
-       VALUES ($1, $2, $3)
+       VALUES ($1, $2::vector, $3)
        ON CONFLICT (document_id) DO UPDATE SET
          embedding = EXCLUDED.embedding,
          content_summary = EXCLUDED.content_summary
        RETURNING *`,
-      [documentId, embedding, contentSummary]
+      [documentId, vectorLiteral, contentSummary]
     );
 
     // Progress: 100% - Complete

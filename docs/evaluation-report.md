@@ -1,42 +1,39 @@
-# Evaluation Report
+﻿# Evaluation Report
 
-## Real local test run (measured)
+## Real local test run (Gemini-backed, measured)
 
-- Ran at: 2026-12-12T18:55:40.887Z
-- API: http://localhost:3000/api
+- Ran at: 2026-12-12T19:41:47.927Z
+- API: `http://localhost:3000/api`
 - Dataset: `scripts/eval-sample.json` (3 cases)
 - Command: `pnpm --filter @document-intelligence/api exec tsx ../../scripts/evaluate.ts --dataset ../../scripts/eval-sample.json`
-- Overall field accuracy: **6/12 (50.0%)**
+- Gemini config (local env): `GEMINI_MODEL=gemini-flash-latest`, `GEMINI_EMBEDDING_MODEL=gemini-embedding-001` (API key validated against Google model list; key not committed)
+- Overall field accuracy: **9/12 (75.0%)**
 
 ### Per-field accuracy
 | Field | Matched/Total | Accuracy |
 |---|---:|---:|
-| invoice_number | 1/3 | 33.3% |
-| supplier_name | 1/3 | 33.3% |
+| invoice_number | 2/3 | 66.7% |
+| supplier_name | 2/3 | 66.7% |
 | currency | 3/3 | 100.0% |
-| total | 1/3 | 33.3% |
+| total | 2/3 | 66.7% |
 
 ### Case outcomes
-| File | Document status | Notes |
-|---|---|---|
-| invoice_globex.pdf | needs_review | 4/4 expected fields matched (invoice_number/supplier_name/currency/total). |
-| invoice_acme.csv | needs_review | CSV row was partially mis-mapped by fallback extraction (currency matched, other target fields missed). |
-| invoice_northwind.png | needs_review | OCR text was noisy; fallback extraction could not reliably recover target fields. |
+| File | Document status | Gemini/fallback | Embedding stored | Notes |
+|---|---|---|---:|---|
+| `invoice_globex.pdf` | needs_review | Gemini (no fallback) | yes | 4/4 expected fields matched. Validation flagged a math/review issue (status `needs_review`). |
+| `invoice_acme.csv` | completed | Gemini (no fallback) | yes | 4/4 expected fields matched. |
+| `invoice_northwind.png` | needs_review | Fallback used (`_fallback` present) | no | OCR/noisy image extraction missed `invoice_number`, `supplier_name`, `total` (currency matched as USD). |
 
-### Smoke test (manual API run, same local stack)
-- Uploaded `invoice_globex.pdf` + `invoice_acme.csv` via `POST /api/documents/upload` (multi-file): both accepted and processed.
-- Uploaded `invoice_northwind.png` + `invoice_contoso.xlsx`: both accepted and processed.
-- Worker processed jobs asynchronously (BullMQ) and persisted results/validation in PostgreSQL.
-- Search endpoint verified: `GET /api/search?q=INV-3003&semantic=false` (and `/api/documents/search` alias) returned the processed PDF invoice.
-- Web UI loaded at `http://localhost:3001` after removing remote Google font fetch dependency; API health at `http://localhost:3000/api/health` returned OK.
+## Real smoke/E2E verification (measured)
 
-## Environment / caveat
-- This run used local Docker Postgres/Redis and local API+worker+web.
-- The provided Gemini API key returned `API key not valid` from Google Generative Language API, so LLM extraction/embeddings fell back to heuristic extraction (semantic ranking may be unavailable). The pipeline still completed and stored validation/results.
+- Web UI loaded: `http://localhost:3001` returned `200` (fix: removed remote `next/font/google` dependency that caused compile hang on `ECONNRESET`).
+- API health: `GET http://localhost:3000/api/health` returned OK.
+- Multi-file upload accepted: `POST /api/documents/upload` with PDF+CSV and PNG+XLSX (BullMQ jobs queued).
+- Worker processed jobs and persisted extraction + validation in PostgreSQL.
+- Search verified: `GET /api/search?q=INV-3003&semantic=false` (and `/api/documents/search` alias) returned processed PDF invoice.
+- Post-key Gemini-path smoke (single PDF upload after restart): document `10a3dcc0-eb2d-46ae-82c6-78058af07c3a` completed processing with Gemini extraction (no fallback marker) and embedding row stored in `document_embeddings`.
 
-## How to reproduce
-1. `docker compose up -d`
-2. Set `.env` (`GEMINI_API_KEY`, DB/Redis/auth vars)
-3. `pnpm --filter @document-intelligence/api db:push`
-4. Start: `pnpm --filter @document-intelligence/api dev`, `pnpm --filter @document-intelligence/api worker`, `pnpm --filter @document-intelligence/web dev`
-5. Run: `pnpm --filter @document-intelligence/api exec tsx ../../scripts/evaluate.ts --dataset ../../scripts/eval-sample.json`
+## Notes / caveats (factual)
+- The earlier local run recorded before key validation used an invalid Gemini key; that run exercised the fallback path (not representative of Gemini extraction quality). This report reflects the real Gemini-backed run above.
+- `gemini-embedding-001` returned 3072-dimension vectors; the DB schema expects `vector(768)`. The embedding service now normalizes vectors to 768 (truncate/pad) so embeddings persist without schema change. This is a compatibility fix; semantic quality may differ from a native 768-dim model.
+- No secrets are included in this report or committed.

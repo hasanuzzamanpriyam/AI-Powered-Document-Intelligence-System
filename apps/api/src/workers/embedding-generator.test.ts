@@ -47,7 +47,7 @@ describe("embedding-generator worker", () => {
       expect.stringContaining("INSERT INTO document_embeddings"),
       expect.arrayContaining([
         mockJobData.documentId,
-        mockEmbedding,
+        `[${mockEmbedding.join(",")}]`,
         mockJobData.textContent.substring(0, 500),
       ])
     );
@@ -60,12 +60,14 @@ describe("embedding-generator worker", () => {
     expect(mockJob.updateProgress).toHaveBeenCalledWith(100); // Complete
   });
 
-  it("should generate 768-dimension vector", async () => {
+  it("should store a 768-dimension vector literal", async () => {
     await processEmbeddingJob(mockJob);
 
     expect(generateEmbedding).toHaveBeenCalled();
-    const savedEmbedding = (query as ReturnType<typeof vi.fn>).mock.calls[0][1][1];
-    expect(savedEmbedding).toHaveLength(768);
+    const savedEmbedding = (query as ReturnType<typeof vi.fn>).mock.calls[0][1][1] as string;
+    expect(savedEmbedding.startsWith("[")).toBe(true);
+    expect(savedEmbedding.endsWith("]")).toBe(true);
+    expect(savedEmbedding.slice(1, -1).split(",")).toHaveLength(768);
   });
 
   it("should handle embedding generation errors", async () => {

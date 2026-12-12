@@ -19,14 +19,13 @@ export async function generateEmbedding(text: string): Promise<number[]> {
     const truncatedText = text.substring(0, 8000);
     
     const result = await embeddingModel.embedContent(truncatedText);
-    const embedding = result.embedding.values;
+    const embedding = result.embedding.values || [];
 
-    // Validate dimension
-    if (embedding.length !== EMBEDDING_DIMENSION) {
-      throw new Error(`Expected ${EMBEDDING_DIMENSION} dimensions, got ${embedding.length}`);
-    }
-
-    return embedding;
+    // Normalize dimensions to DB schema size (pad/truncate for model compatibility)
+    if (embedding.length === EMBEDDING_DIMENSION) return embedding;
+    if (embedding.length > EMBEDDING_DIMENSION) return embedding.slice(0, EMBEDDING_DIMENSION);
+    if (embedding.length === 0) throw new Error("Embedding model returned empty vector");
+    return [...embedding, ...Array(EMBEDDING_DIMENSION - embedding.length).fill(0)];
   } catch (error) {
     console.error("Embedding generation error:", error);
     throw error;
