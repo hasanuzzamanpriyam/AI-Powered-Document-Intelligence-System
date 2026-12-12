@@ -12,6 +12,7 @@ export const VALIDATION_RULES = {
   MISSING_REQUIRED_FIELD: "MISSING_REQUIRED_FIELD",
   INVALID_NUMERIC_VALUE: "INVALID_NUMERIC_VALUE",
   DUPLICATE_INVOICE: "DUPLICATE_INVOICE",
+  DUPLICATE_INVOICE_NUMBER: "DUPLICATE_INVOICE_NUMBER",
   FINANCIAL_INCONSISTENCY: "FINANCIAL_INCONSISTENCY",
   CROSS_DOC_MISMATCH: "CROSS_DOC_MISMATCH",
   INVALID_DATE_FORMAT: "INVALID_DATE_FORMAT",
@@ -269,19 +270,19 @@ export function validateExtractedInvoice(
   }
 
   // Check for duplicate invoice numbers
-  const duplicate = existingInvoices.find(
+  const duplicates = existingInvoices.filter(
     (existing) =>
       existing.invoice_number === invoice.invoice_number &&
       existing.supplier_name === invoice.supplier_name &&
       existing.id !== invoice.id
   );
-  if (duplicate) {
+  if (duplicates.length > 0) {
     issues.push(
       createIssue(
         docId,
         VALIDATION_RULES.DUPLICATE_INVOICE,
         "warning",
-        `Duplicate invoice number '${invoice.invoice_number}' for supplier '${invoice.supplier_name}'`,
+        `Duplicate invoice number '${invoice.invoice_number}' for supplier '${invoice.supplier_name}' found in ${duplicates.length} other document(s)`,
         "invoice_number"
       )
     );

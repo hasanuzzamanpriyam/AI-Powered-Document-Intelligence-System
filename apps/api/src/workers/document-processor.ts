@@ -49,11 +49,16 @@ export async function processDocumentJob(job: Job<ProcessingJobData>): Promise<{
     // Add sheets if spreadsheet
     if (fileResult.sheets) {
       fileResult.sheets.forEach((sheet) => {
+        // Generate readable text for this sheet
+        const sheetText = sheet.rows.length > 0
+          ? `Sheet: ${sheet.name}\n${JSON.stringify(sheet.rows, null, 2)}`
+          : `Sheet: ${sheet.name} (empty)`;
+        
         pagesToSave.push({
-          index: 0, // sheet index doesn't matter for sheets
+          index: 0,
           type: "sheet" as const,
           name: sheet.name,
-          raw_text: null,
+          raw_text: sheetText,
           parsed_rows: sheet.rows,
         });
       });
