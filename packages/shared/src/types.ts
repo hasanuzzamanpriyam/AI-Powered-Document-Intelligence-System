@@ -61,14 +61,14 @@ export interface ExtractedInvoice {
   customer_name: string;
   customer_address: string | null;
   customer_tax_id: string | null;
-  subtotal: number;
-  tax: number;
-  total: number;
+  subtotal: number | null;
+  tax: number | null;
+  total: number | null;
   currency: string;
   line_items: LineItem[];
   raw_llm_json: Record<string, unknown>;
   needs_review: boolean;
-  confidence_score: number;
+  confidence_score: number | null;
   created_at: Date;
   updated_at: Date;
 }

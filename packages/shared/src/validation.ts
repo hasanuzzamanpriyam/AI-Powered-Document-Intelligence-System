@@ -102,8 +102,10 @@ export function validateExtractedInvoice(
     }
   }
 
-  // Validate numeric fields
-  if (invoice.subtotal < 0 || invoice.tax < 0 || invoice.total < 0) {
+  // Validate numeric fields (only if present)
+  if ((invoice.subtotal !== null && invoice.subtotal < 0) ||
+      (invoice.tax !== null && invoice.tax < 0) ||
+      (invoice.total !== null && invoice.total < 0)) {
     issues.push(
       createIssue(
         docId,
@@ -211,8 +213,8 @@ export function validateExtractedInvoice(
     );
   }
 
-  // Check total >= subtotal
-  if (invoice.total < invoice.subtotal) {
+  // Check total >= subtotal (only if both present)
+  if (invoice.total !== null && invoice.subtotal !== null && invoice.total < invoice.subtotal) {
     issues.push(
       createIssue(
         docId,
@@ -302,11 +304,13 @@ export function validateCrossDocument(
   const docId = invoice.document_id;
 
   for (const other of otherInvoices) {
-    // Check for total amount mismatch for same supplier/customer
+    // Check for total amount mismatch for same supplier/customer (only if both totals present)
     if (
       other.supplier_name === invoice.supplier_name &&
       other.customer_name === invoice.customer_name &&
-      other.invoice_number !== invoice.invoice_number
+      other.invoice_number !== invoice.invoice_number &&
+      other.total !== null &&
+      invoice.total !== null
     ) {
       const totalDiff = Math.abs(other.total - invoice.total);
       const tolerance = Math.abs(invoice.total * FINANCIAL_TOLERANCE);
@@ -369,7 +373,7 @@ export function validateCrossDocument(
 function calculateFinancialConsistencyInternal(
   lineItems: LineItem[],
   subtotal: number | null,
-  tax: number,
+  tax: number | null,
   total: number | null,
   tolerance: number = FINANCIAL_TOLERANCE
 ): {
@@ -402,7 +406,8 @@ function calculateFinancialConsistencyInternal(
   if (total === null) {
     discrepancies.push("Total is missing");
   } else {
-    const calculatedTotal = calculatedSubtotal + tax;
+    const taxValue = tax !== null ? tax : 0;
+    const calculatedTotal = calculatedSubtotal + taxValue;
     const totalDiff = Math.abs(calculatedTotal - total);
     const totalMatches = totalDiff <= Math.abs(total * tolerance);
 

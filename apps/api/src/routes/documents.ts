@@ -269,7 +269,25 @@ export async function documentRoutes(fastify: FastifyInstance): Promise<void> {
       return reply.status(409).send({ success: false, error: { code: "NO_INVOICE", message: "No extracted invoice to correct yet" } });
     }
 
-    const correction = await saveDocumentCorrection(id, body.field_path, body.old_value ?? null, body.new_value, invoice.id);
+    // Coerce new_value based on field type
+    const numericFields = new Set(["subtotal", "tax", "total"]);
+    const dateFields = new Set(["invoice_date", "due_date"]);
+    let coercedNewValue: string | number | Date = body.new_value;
+    if (numericFields.has(body.field_path)) {
+      const num = Number(body.new_value);
+      if (!Number.isFinite(num)) {
+        return reply.status(400).send({ success: false, error: { code: "INVALID_VALUE", message: `Field '${body.field_path}' must be a valid number` } });
+      }
+      coercedNewValue = num;
+    } else if (dateFields.has(body.field_path)) {
+      const date = new Date(body.new_value as string);
+      if (Number.isNaN(date.getTime())) {
+        return reply.status(400).send({ success: false, error: { code: "INVALID_VALUE", message: `Field '${body.field_path}' must be a valid date (YYYY-MM-DD)` } });
+      }
+      coercedNewValue = date.toISOString();
+    }
+
+    const correction = await saveDocumentCorrection(id, body.field_path, body.old_value ?? null, coercedNewValue, invoice.id);
 
     // Apply correction to invoice in-memory-ish via DB update for simple top-level numeric/string fields.
     const allowed = new Set([
@@ -285,7 +303,7 @@ export async function documentRoutes(fastify: FastifyInstance): Promise<void> {
         total: "total_amount",
       };
       const col = colMap[body.field_path] || body.field_path;
-      await query(`UPDATE extracted_invoices SET ${col} = $2, updated_at = NOW() WHERE document_id = $1`, [id, body.new_value]);
+      await query(`UPDATE extracted_invoices SET ${col} = $2, updated_at = NOW() WHERE document_id = $1`, [id, coercedNewValue]);
     }
 
     // Re-run validation after correction

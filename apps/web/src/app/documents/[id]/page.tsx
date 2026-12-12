@@ -45,10 +45,23 @@ export default function DocumentDetailPage() {
     setSaving(true); setError(null); setNotice(null);
     try {
       const current = data?.invoice?.[fieldPath];
+      // Coerce value based on field type
+      const numericFields = new Set(["subtotal", "tax", "total"]);
+      const dateFields = new Set(["invoice_date", "due_date"]);
+      let coercedNewValue: string | number = newValue;
+      if (numericFields.has(fieldPath)) {
+        const num = Number(newValue);
+        if (!Number.isFinite(num)) { setError(`Field '${fieldPath}' must be a valid number`); setSaving(false); return; }
+        coercedNewValue = num;
+      } else if (dateFields.has(fieldPath)) {
+        const date = new Date(newValue);
+        if (Number.isNaN(date.getTime())) { setError(`Field '${fieldPath}' must be a valid date (YYYY-MM-DD)`); setSaving(false); return; }
+        coercedNewValue = newValue; // send ISO string for dates
+      }
       await apiFetch<any>(`/documents/${id}/corrections`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ field_path: fieldPath, old_value: current ?? null, new_value: newValue }),
+        body: JSON.stringify({ field_path: fieldPath, old_value: current ?? null, new_value: coercedNewValue }),
       });
       setNotice("Correction saved and validation re-ran.");
       setNewValue("");

@@ -107,7 +107,16 @@ export async function getExtractedInvoice(documentId: string): Promise<Extracted
     [documentId]
   );
 
-  return result.rows[0] || null;
+  const row = result.rows[0];
+  if (!row) return null;
+  // Coerce numeric fields from strings (pg returns numeric as string)
+  return {
+    ...row,
+    subtotal: row.subtotal !== null ? Number(row.subtotal) : null,
+    tax: row.tax !== null ? Number(row.tax) : null,
+    total: row.total !== null ? Number(row.total) : null,
+    confidence_score: row.confidence_score !== null ? Number(row.confidence_score) : null,
+  };
 }
 
 /**
@@ -125,5 +134,11 @@ export async function getAllExtractedInvoices(): Promise<ExtractedInvoice[]> {
     FROM extracted_invoices ORDER BY created_at DESC`
   );
 
-  return result.rows;
+  return result.rows.map(row => ({
+    ...row,
+    subtotal: row.subtotal !== null ? Number(row.subtotal) : null,
+    tax: row.tax !== null ? Number(row.tax) : null,
+    total: row.total !== null ? Number(row.total) : null,
+    confidence_score: row.confidence_score !== null ? Number(row.confidence_score) : null,
+  }));
 }
