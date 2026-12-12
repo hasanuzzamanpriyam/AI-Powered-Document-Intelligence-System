@@ -2,6 +2,7 @@
  * API Package Entry Point
  * Main server entry point with graceful shutdown
  */
+import { pathToFileURL } from 'url';
 import { buildApp } from './app.js';
 import { closePool } from './db/client.js';
 import { closeQueues } from './services/queue.js';
@@ -57,7 +58,8 @@ async function start(): Promise<void> {
 }
 
 // Run if this is the main module
-if (import.meta.url === `file://${process.argv[1]}`) {
+const argv1 = process.argv[1];
+if (argv1 && import.meta.url === pathToFileURL(argv1).href) {
   start();
 }
 

@@ -2,7 +2,7 @@
  * Shared utility functions for the Document Intelligence System
  */
 import { format } from "date-fns";
-import { FINANCIAL_TOLERANCE, EMBEDDING_DIMENSION } from "./constants";
+import { FINANCIAL_TOLERANCE, EMBEDDING_DIMENSION } from "./constants.js";
 
 /**
  * Generate a random UUID v4

@@ -24,6 +24,12 @@ export async function authMiddleware(
     return;
   }
 
+  // Local development convenience: allow API access without session.
+  // Production remains protected by Better Auth session validation.
+  if (process.env.NODE_ENV === 'development' && process.env.DISABLE_AUTH !== 'false') {
+    return;
+  }
+
   try {
     // Get session from Better Auth
     const session = await auth.api.getSession({

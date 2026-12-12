@@ -1,129 +1,72 @@
 # AI-Powered Document Intelligence System
 
-A monorepo for an AI-powered document intelligence platform built with Turborepo, featuring document processing, validation, and search capabilities.
+Monorepo for uploading invoices/documents (PDF, images, spreadsheets), extracting structured invoice data with Gemini, validating/cross-verifying results, and searching documents with keyword + semantic (pgvector) search.
 
-## Project Structure
+## Stack
+- **Monorepo:** Turborepo + pnpm workspaces
+- **API:** Node.js + TypeScript + Fastify
+- **Queue:** BullMQ + Redis
+- **DB:** PostgreSQL 16 + pgvector
+- **Frontend:** Next.js + React + Tailwind
+- **AI:** Gemini 1.5 Flash (extraction) + Gemini embedding model (768-dim vectors)
+- **Storage:** Local filesystem (`uploads/`)
+- **OCR:** Tesseract.js + sharp preprocessing (scanned PDFs rendered via pdfjs-dist + @napi-rs/canvas)
 
-```
-document-intelligence/
-├── apps/                    # Applications
-│   ├── api/                 # Fastify API server
-│   └── web/                 # Next.js frontend
-├── packages/                # Shared packages
-│   └── shared/              # Shared types, utilities, and constants
-├── docker/                  # Docker initialization scripts
-│   └── init-db.sql          # Database initialization (pgvector, enums)
-├── docker-compose.yml       # PostgreSQL (pgvector) and Redis services
-├── package.json             # Root package.json with workspace config
-├── pnpm-workspace.yaml      # pnpm workspace configuration
-├── turbo.json               # Turborepo pipeline configuration
-├── tsconfig.base.json       # Base TypeScript configuration
-├── .env.example             # Environment variables template
-└── .gitignore               # Git ignore rules
-```
+## Repo Layout
+- `apps/api` - Fastify API + workers
+- `apps/web` - Next.js frontend
+- `packages/shared` - shared types/schemas/constants/validation
+- `docs/` - schema, architecture, evaluation report
+- `scripts/` - evaluation harness
 
-## Quick Start
-
-### Prerequisites
-
-- Node.js >= 20.0.0
-- pnpm 9.4.0
-- Docker & Docker Compose
-
-### Installation
-
-1. **Clone and install dependencies:**
+## Setup
+1. Install deps
    ```bash
    pnpm install
    ```
-
-2. **Start infrastructure services:**
-   ```bash
-   docker-compose up -d
-   ```
-
-3. **Copy environment variables:**
+2. Copy env
    ```bash
    cp .env.example .env
-   # Edit .env with your actual values (especially GEMINI_API_KEY and BETTER_AUTH_SECRET)
    ```
-
-4. **Start development servers:**
+   Set real values for `GEMINI_API_KEY`, `BETTER_AUTH_SECRET`, DB/Redis URLs as needed.
+3. Start infra
    ```bash
-   pnpm dev
+   docker compose up -d
+   ```
+4. Push schema
+   ```bash
+   pnpm --filter @document-intelligence/api db:push
+   ```
+5. (Optional) seed
+   ```bash
+   pnpm --filter @document-intelligence/api db:seed
    ```
 
-## Environment Variables
+## Run
+- API: `pnpm --filter @document-intelligence/api dev` (http://localhost:3000)
+- Worker: `pnpm --filter @document-intelligence/api worker`
+- Web: `pnpm --filter @document-intelligence/web dev` (http://localhost:3001)
 
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `NODE_ENV` | Environment mode | `development` |
-| `PORT` | API server port | `3000` |
-| `API_URL` | API base URL | `http://localhost:3000` |
-| `WEB_URL` | Web frontend URL | `http://localhost:3001` |
-| `DATABASE_URL` | PostgreSQL connection string | `postgresql://postgres:postgres@localhost:5432/document_intelligence` |
-| `REDIS_URL` | Redis connection string | `redis://localhost:6379` |
-| `GEMINI_API_KEY` | Google Gemini API key | Required |
-| `GEMINI_MODEL` | Gemini model for generation | `gemini-1.5-flash` |
-| `GEMINI_EMBEDDING_MODEL` | Gemini embedding model | `embedding-001` |
-| `BETTER_AUTH_SECRET` | Better Auth secret (32+ chars) | Required |
-| `BETTER_AUTH_URL` | Better Auth callback URL | `http://localhost:3000` |
-| `UPLOAD_DIR` | File upload directory | `./uploads` |
-| `MAX_FILE_SIZE` | Max upload size in bytes | `52428800` (50MB) |
-| `QUEUE_CONCURRENCY` | Job processing concurrency | `2` |
-| `JOB_TIMEOUT` | Job timeout in ms | `300000` |
-| `TESSERACT_LANG` | OCR language | `eng` |
-| `OCR_DPI` | OCR DPI setting | `300` |
+## Tests / Build
+- `pnpm --filter @document-intelligence/shared build`
+- `pnpm --filter @document-intelligence/api test`
+- `pnpm --filter @document-intelligence/api build`
+- `pnpm --filter @document-intelligence/web build`
 
-## Available Scripts
+## API (core)
+- `POST /api/documents/upload` (multipart, supports multiple files via `file` fields)
+- `GET /api/documents`
+- `GET /api/documents/:id/status`
+- `GET /api/documents/:id/result`
+- `POST /api/documents/:id/corrections`
+- `POST /api/documents/:id/reprocess`
+- `GET /api/search?q=...&semantic=true&supplier_name=...&status=...`
 
-| Command | Description |
-|---------|-------------|
-| `pnpm build` | Build all packages and apps |
-| `pnpm dev` | Start all apps in development mode |
-| `pnpm lint` | Run linting across all packages |
-| `pnpm test` | Run tests across all packages |
-| `pnpm test:watch` | Run tests in watch mode |
-| `pnpm format` | Format code with Prettier |
-| `pnpm check-types` | Type-check all packages |
+## Notes / Fixes Applied
+- Image preprocessing uses **sharp** (no native `canvas` dependency for preprocessing).
+- Scanned PDF OCR renders PDF pages to PNG buffers using **pdfjs-dist + @napi-rs/canvas**, preprocesses with sharp, then runs Tesseract.js per page (no placeholder OCR).
+- `extracted_invoices.document_id` and `document_embeddings.document_id` have **UNIQUE** constraints so upserts using `ON CONFLICT (document_id)` work.
+- `docs/schema.sql` is kept in sync with `apps/api/src/db/schema.sql`.
 
-## API Documentation
-
-Once the API server is running (Task 1.3+), documentation will be available at:
-- **API Base URL:** `http://localhost:3000`
-- **Health Check:** `GET /health`
-- **OpenAPI/Swagger:** `GET /docs` (when implemented)
-
-## Frontend URLs
-
-Once the web app is running (Task 1.4+):
-- **Web App:** `http://localhost:3001`
-- **Login:** `http://localhost:3001/login`
-- **Dashboard:** `http://localhost:3001/dashboard`
-
-## Infrastructure
-
-### PostgreSQL (pgvector)
-- **Image:** `pgvector/pgvector:pg16`
-- **Port:** 5432
-- **Database:** `document_intelligence`
-- **User:** `postgres`
-- **Password:** `postgres`
-- **Extensions:** `vector` (for embeddings)
-
-### Redis
-- **Image:** `redis:7-alpine`
-- **Port:** 6379
-- **Usage:** Caching, BullMQ queues, session storage
-
-## Development Workflow
-
-1. Create feature branch from `main`
-2. Make changes following TDD (write tests first)
-3. Run `pnpm check-types` and `pnpm lint` before committing
-4. Commit with conventional commit messages
-5. Open PR for review
-
-## License
-
-Proprietary - All rights reserved
+## Evaluation
+See `docs/evaluation-report.md` and `scripts/evaluate.ts`. No fabricated metrics are included.

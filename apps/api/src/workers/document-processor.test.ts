@@ -86,7 +86,7 @@ describe("document-processor worker", () => {
   it("should process document successfully", async () => {
     const result = await processDocumentJob(mockJob);
 
-    expect(result).toEqual({ success: true, documentId: mockJobData.documentId });
+    expect(result).toEqual({ success: true, documentId: mockJobData.documentId, needsReview: false });
     expect(processFile).toHaveBeenCalledWith(mockJobData.filePath, mockJobData.mimeType);
     expect(extractInvoiceData).toHaveBeenCalled();
     expect(saveExtractedInvoice).toHaveBeenCalled();
@@ -124,15 +124,17 @@ describe("document-processor worker", () => {
   });
 
   it("should handle validation issues", async () => {
-    const validationIssues = [
-      { rule_code: "MISSING_REQUIRED_FIELD", severity: "error", message: "Invoice number missing", field_name: "invoice_number" },
-    ];
-    (saveValidationIssues as ReturnType<typeof vi.fn>).mockResolvedValueOnce(validationIssues);
+    (extractInvoiceData as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      ...mockExtractedInvoice,
+      invoice_number: null,
+      confidence_score: 0.6,
+      needs_review: true,
+    });
 
     const result = await processDocumentJob(mockJob);
 
     expect(saveValidationIssues).toHaveBeenCalled();
-    expect(result).toEqual({ success: true, documentId: mockJobData.documentId });
+    expect(result).toEqual({ success: true, documentId: mockJobData.documentId, needsReview: true });
   });
 
   it("should handle cross-document validation", async () => {

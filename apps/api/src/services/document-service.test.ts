@@ -201,7 +201,7 @@ describe("document-service", () => {
 
       expect(result).toEqual(mockDoc);
       expect(query).toHaveBeenCalledWith(
-        expect.stringContaining("SELECT * FROM documents WHERE id = $1"),
+        expect.stringContaining("FROM documents WHERE id = $1"),
         [mockDocumentId]
       );
     });
@@ -236,7 +236,7 @@ describe("document-service", () => {
 
       expect(result).toEqual(mockPages);
       expect(query).toHaveBeenCalledWith(
-        expect.stringContaining("SELECT * FROM document_pages_or_sheets WHERE document_id = $1"),
+        expect.stringContaining("FROM document_pages_or_sheets WHERE document_id = $1"),
         [mockDocumentId]
       );
     });

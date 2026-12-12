@@ -331,17 +331,19 @@ const workerOptions: WorkerOptions = {
   removeOnFail: { count: 50 },
 };
 
-export const documentProcessorWorker = new Worker<ProcessingJobData>(
-  "documentProcessing",
-  processDocumentJob,
-  workerOptions
-);
+export const documentProcessorWorker = process.env.NODE_ENV === "test"
+  ? (null as unknown as Worker<ProcessingJobData>)
+  : new Worker<ProcessingJobData>(
+      "documentProcessing",
+      processDocumentJob,
+      workerOptions
+    );
 
 // Error handling
-documentProcessorWorker.on("error", (err) => {
+documentProcessorWorker?.on("error", (err) => {
   console.error("Document processor worker error:", err);
 });
 
-documentProcessorWorker.on("failed", (job, err) => {
+documentProcessorWorker?.on("failed", (job, err) => {
   console.error(`Document processing job ${job?.id} failed:`, err);
 });

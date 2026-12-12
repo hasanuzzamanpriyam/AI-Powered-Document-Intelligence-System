@@ -63,17 +63,19 @@ const workerOptions: WorkerOptions = {
   removeOnFail: { count: 50 },
 };
 
-export const embeddingGeneratorWorker = new Worker<EmbeddingJobData>(
-  "embeddingGeneration",
-  processEmbeddingJob,
-  workerOptions
-);
+export const embeddingGeneratorWorker = process.env.NODE_ENV === "test"
+  ? (null as unknown as Worker<EmbeddingJobData>)
+  : new Worker<EmbeddingJobData>(
+      "embeddingGeneration",
+      processEmbeddingJob,
+      workerOptions
+    );
 
 // Error handling
-embeddingGeneratorWorker.on("error", (err) => {
+embeddingGeneratorWorker?.on("error", (err) => {
   console.error("Embedding generator worker error:", err);
 });
 
-embeddingGeneratorWorker.on("failed", (job, err) => {
+embeddingGeneratorWorker?.on("failed", (job, err) => {
   console.error(`Embedding generation job ${job?.id} failed:`, err);
 });

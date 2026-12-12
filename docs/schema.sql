@@ -47,11 +47,13 @@ CREATE TABLE documents (
   file_size BIGINT NOT NULL,
   storage_path VARCHAR(500) NOT NULL,
   status document_status NOT NULL DEFAULT 'pending',
+  error_reason TEXT,
   page_count INTEGER DEFAULT 0,
   sheet_count INTEGER DEFAULT 0,
   uploaded_by UUID,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  processed_at TIMESTAMPTZ
 );
 
 -- 2. document_pages_or_sheets - Per page/sheet extracted content
@@ -60,6 +62,7 @@ CREATE TABLE document_pages_or_sheets (
   document_id UUID NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
   page_number INTEGER NOT NULL,
   sheet_name VARCHAR(255), -- For Excel sheets
+  page_type VARCHAR(10) NOT NULL DEFAULT 'page' CHECK (page_type IN ('page', 'sheet')),
   raw_text TEXT,
   parsed_rows JSONB,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),

@@ -13,6 +13,11 @@ interface CreateDocumentData {
   storage_path: string;
 }
 
+const DOCUMENT_SELECT = `
+  id, filename, original_filename AS original_name, mime_type, file_size, storage_path,
+  status, error_reason, page_count, sheet_count, created_at, updated_at, processed_at
+`;
+
 interface UpdateDocumentStatusData {
   error_reason?: string | null;
   page_count?: number | null;
@@ -51,9 +56,9 @@ export async function createDocumentRecord(data: CreateDocumentData): Promise<Do
   const now = new Date();
 
   const result = await query<Document>(
-    `INSERT INTO documents (id, filename, original_name, mime_type, file_size, storage_path, status, created_at, updated_at)
+    `INSERT INTO documents (id, filename, original_filename, mime_type, file_size, storage_path, status, created_at, updated_at)
      VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7, $7)
-     RETURNING *`,
+     RETURNING ${DOCUMENT_SELECT}`,
     [id, data.filename, data.original_name, data.mime_type, data.file_size, data.storage_path, now]
   );
 
@@ -90,7 +95,7 @@ export async function updateDocumentStatus(
   }
 
   const result = await query<Document>(
-    `UPDATE documents SET ${fields.join(", ")} WHERE id = $1 RETURNING *`,
+    `UPDATE documents SET ${fields.join(", ")} WHERE id = $1 RETURNING ${DOCUMENT_SELECT}`,
     params
   );
 
@@ -112,13 +117,14 @@ export async function saveDocumentPages(
       const now = new Date();
 
       const result = await client.query<DocumentPageOrSheet>(
-        `INSERT INTO document_pages_or_sheets (id, document_id, page_number, sheet_name, type, raw_text, parsed_rows, created_at)
+        `INSERT INTO document_pages_or_sheets (id, document_id, page_number, sheet_name, page_type, raw_text, parsed_rows, created_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          ON CONFLICT (document_id, page_number, sheet_name) DO UPDATE SET
+           page_type = EXCLUDED.page_type,
            raw_text = EXCLUDED.raw_text,
            parsed_rows = EXCLUDED.parsed_rows,
            updated_at = NOW()
-         RETURNING *`,
+         RETURNING id, document_id, page_number AS index, page_type AS type, sheet_name AS name, raw_text, parsed_rows, created_at`,
         [
           id,
           documentId,
@@ -143,7 +149,7 @@ export async function saveDocumentPages(
  */
 export async function getDocument(documentId: string): Promise<Document | null> {
   const result = await query<Document>(
-    "SELECT * FROM documents WHERE id = $1",
+    `SELECT ${DOCUMENT_SELECT} FROM documents WHERE id = $1`,
     [documentId]
   );
 
@@ -155,7 +161,8 @@ export async function getDocument(documentId: string): Promise<Document | null> 
  */
 export async function getDocumentPages(documentId: string): Promise<DocumentPageOrSheet[]> {
   const result = await query<DocumentPageOrSheet>(
-    "SELECT * FROM document_pages_or_sheets WHERE document_id = $1 ORDER BY page_number, sheet_name",
+    `SELECT id, document_id, page_number AS index, page_type AS type, sheet_name AS name, raw_text, parsed_rows, created_at
+     FROM document_pages_or_sheets WHERE document_id = $1 ORDER BY page_number, sheet_name`,
     [documentId]
   );
 
@@ -204,7 +211,7 @@ export async function getDocuments(
   // Get paginated results
   params.push(limit, offset);
   const result = await query<Document>(
-    `SELECT * FROM documents ${whereClause} ORDER BY created_at DESC LIMIT $${paramIndex++} OFFSET $${paramIndex}`,
+    `SELECT ${DOCUMENT_SELECT} FROM documents ${whereClause} ORDER BY created_at DESC LIMIT $${paramIndex++} OFFSET $${paramIndex}`,
     params
   );
 

@@ -1,0 +1,11 @@
+[
+  {
+    "file": "./sample-invoice.pdf",
+    "expected": {
+      "invoice_number": "INV-001",
+      "supplier_name": "Example Supplier",
+      "total": 123.45,
+      "currency": "USD"
+    }
+  }
+]

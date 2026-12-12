@@ -44,7 +44,7 @@ export async function buildApp(): Promise<fastify.FastifyInstance> {
   await app.register(multipart, {
     limits: {
       fileSize: env.MAX_FILE_SIZE,
-      files: 1,
+      files: 10,
     },
   });
 

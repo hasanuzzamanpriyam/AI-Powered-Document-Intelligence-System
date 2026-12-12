@@ -5,26 +5,21 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { generateEmbedding, generateEmbeddings } from "./embedding-service.js";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 
+const { mockEmbedContent } = vi.hoisted(() => ({
+  mockEmbedContent: vi.fn(),
+}));
 // Mock Google Generative AI
 vi.mock("@google/generative-ai", () => ({
   GoogleGenerativeAI: vi.fn().mockImplementation(() => ({
     getGenerativeModel: vi.fn().mockReturnValue({
-      embedContent: vi.fn(),
+      embedContent: mockEmbedContent,
     }),
   })),
 }));
 
 describe("embedding-service", () => {
-  let mockEmbedContent: ReturnType<typeof vi.fn>;
-
   beforeEach(() => {
-    vi.clearAllMocks();
-    mockEmbedContent = vi.fn();
-    (GoogleGenerativeAI as unknown as ReturnType<typeof vi.fn>).mockImplementation(() => ({
-      getGenerativeModel: vi.fn().mockReturnValue({
-        embedContent: mockEmbedContent,
-      }),
-    }));
+    mockEmbedContent.mockReset();
   });
 
   afterEach(() => {

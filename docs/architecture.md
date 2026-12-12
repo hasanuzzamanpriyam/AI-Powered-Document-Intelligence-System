@@ -1,0 +1,38 @@
+# Architecture
+
+## Overview
+The system is a Turborepo monorepo with a Next.js frontend, Fastify API, BullMQ workers, PostgreSQL + pgvector, Redis, and local filesystem storage.
+
+## Components
+- **apps/web**: Next.js UI for upload, document status/detail, validation issues, corrections, and search.
+- **apps/api**: Fastify REST API, auth middleware (Better Auth JWT verification), DB access, and queue producers.
+- **packages/shared**: shared TS types, Zod schemas, constants, and validation helpers.
+- **Worker process** (`apps/api/src/worker.ts`): BullMQ workers for document processing and embedding generation.
+
+## Data flow
+1. User uploads file(s) to `POST /api/documents/upload`.
+2. API validates type/size, stores file in local `uploads/`, creates `documents` + `processing_jobs` rows, enqueues BullMQ job.
+3. Document worker:
+   - Parses PDF/images/spreadsheets.
+   - Uses Tesseract.js OCR; for scanned PDFs renders pages to PNG via pdfjs-dist + @napi-rs/canvas and preprocesses with sharp.
+   - Calls Gemini 1.5 Flash for structured extraction.
+   - Validates math/required fields/cross-document duplicates.
+   - Persists `extracted_invoices`, `document_pages_or_sheets`, `validation_issues`.
+   - Queues embedding generation.
+4. Embedding worker generates Gemini embedding and upserts `document_embeddings` (pgvector).
+5. Frontend polls/list-fetches API for status/results and uses search endpoint.
+
+## Storage
+- Files: local filesystem (`UPLOAD_DIR`, default ./uploads)
+- Metadata/extractions/validation/corrections: PostgreSQL
+- Vectors: PostgreSQL pgvector (`document_embeddings.embedding vector(768)`)
+- Queue state/jobs: Redis (BullMQ)
+
+## Search
+- `GET /api/search` supports keyword filters and semantic ranking.
+- Semantic ranking uses Gemini embedding for query text and pgvector cosine distance (`<=>`) with score `1 - distance`.
+
+## Security/ops notes
+- API key auth supported via `x-api-key`; Bearer JWT verification path included.
+- Env vars validated via Zod on startup.
+- No fake secrets in repo; use `.env.example`.

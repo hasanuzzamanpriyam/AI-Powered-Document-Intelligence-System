@@ -1,9 +1,9 @@
 /**
  * Validation rules and functions for the Document Intelligence System
  */
-import type { ExtractedInvoice, ValidationIssue, LineItem } from "./types";
-import { generateId } from "./utils";
-import { FINANCIAL_TOLERANCE } from "./constants";
+import type { ExtractedInvoice, ValidationIssue, LineItem } from "./types.js";
+import { generateId } from "./utils.js";
+import { FINANCIAL_TOLERANCE } from "./constants.js";
 
 /**
  * Validation rule codes

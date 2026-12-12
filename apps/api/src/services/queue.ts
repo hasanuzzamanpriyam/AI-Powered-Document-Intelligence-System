@@ -7,21 +7,25 @@ import { env } from '../config/env.js';
 import type { ProcessingJobData, EmbeddingJobData } from '@document-intelligence/shared';
 
 // ioredis v5+ default export is the Redis class
-const RedisClient = Redis.default || Redis;
+const RedisClient = (Redis as any).default || Redis;
+const isTest = env.NODE_ENV === 'test';
 
-export const connection = new RedisClient(env.REDIS_URL, {
-  maxRetriesPerRequest: null,
-  enableReadyCheck: true,
-  lazyConnect: true,
-});
+export const connection = isTest
+  ? ({ on: () => undefined, quit: async () => undefined } as any)
+  : new RedisClient(env.REDIS_URL, {
+      maxRetriesPerRequest: null,
+      enableReadyCheck: true,
+      lazyConnect: true,
+    });
 
-connection.on('error', (err: Error) => {
-  console.error('Redis connection error:', err);
-});
-
-connection.on('connect', () => {
-  console.log('Redis connected for queues');
-});
+if (!isTest) {
+  connection.on('error', (err: Error) => {
+    console.error('Redis connection error:', err);
+  });
+  connection.on('connect', () => {
+    console.log('Redis connected for queues');
+  });
+}
 
 // Default job options
 const defaultJobOptions = {
@@ -41,7 +45,7 @@ const QUEUE_NAMES = {
   embeddingGeneration: 'embeddingGeneration',
 } as const;
 
-// Create queues
+// Create queues (noop-ish in tests via dummy connection)
 export const documentProcessingQueue = new Queue<ProcessingJobData>(
   QUEUE_NAMES.documentProcessing,
   { connection, defaultJobOptions }
@@ -52,26 +56,24 @@ export const embeddingGenerationQueue = new Queue<EmbeddingJobData>(
   { connection, defaultJobOptions }
 );
 
-// Queue events for monitoring
-export const documentProcessingEvents = new QueueEvents(QUEUE_NAMES.documentProcessing, { connection });
-export const embeddingGenerationEvents = new QueueEvents(QUEUE_NAMES.embeddingGeneration, { connection });
+// Queue events for monitoring (skip in tests to avoid Redis side effects)
+export const documentProcessingEvents = isTest ? (null as any) : new QueueEvents(QUEUE_NAMES.documentProcessing, { connection });
+export const embeddingGenerationEvents = isTest ? (null as any) : new QueueEvents(QUEUE_NAMES.embeddingGeneration, { connection });
 
-// Event listeners for logging
-documentProcessingEvents.on('completed', ({ jobId, returnvalue }) => {
-  console.log(`Document processing job ${jobId} completed`, returnvalue);
-});
-
-documentProcessingEvents.on('failed', ({ jobId, failedReason }) => {
-  console.error(`Document processing job ${jobId} failed:`, failedReason);
-});
-
-embeddingGenerationEvents.on('completed', ({ jobId, returnvalue }) => {
-  console.log(`Embedding generation job ${jobId} completed`, returnvalue);
-});
-
-embeddingGenerationEvents.on('failed', ({ jobId, failedReason }) => {
-  console.error(`Embedding generation job ${jobId} failed:`, failedReason);
-});
+if (!isTest && documentProcessingEvents && embeddingGenerationEvents) {
+  documentProcessingEvents.on('completed', ({ jobId, returnvalue }) => {
+    console.log(`Document processing job ${jobId} completed`, returnvalue);
+  });
+  documentProcessingEvents.on('failed', ({ jobId, failedReason }) => {
+    console.error(`Document processing job ${jobId} failed:`, failedReason);
+  });
+  embeddingGenerationEvents.on('completed', ({ jobId, returnvalue }) => {
+    console.log(`Embedding generation job ${jobId} completed`, returnvalue);
+  });
+  embeddingGenerationEvents.on('failed', ({ jobId, failedReason }) => {
+    console.error(`Embedding generation job ${jobId} failed:`, failedReason);
+  });
+}
 
 /**
  * Add a document processing job to the queue

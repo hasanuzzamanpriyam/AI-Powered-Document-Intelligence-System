@@ -7,7 +7,7 @@ import type {
   DocumentStatus,
   ValidationSeverity,
   JobStatus,
-} from "./constants";
+} from "./constants.js";
 
 export const uuidSchema = z.string().uuid();
 

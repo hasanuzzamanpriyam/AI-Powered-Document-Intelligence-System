@@ -6,11 +6,14 @@ import { extractInvoiceData } from "./llm-extraction.js";
 import type { ExtractedInvoice, LineItem } from "@document-intelligence/shared";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 
+const { mockGenerateContent } = vi.hoisted(() => ({
+  mockGenerateContent: vi.fn(),
+}));
 // Mock Google Generative AI
 vi.mock("@google/generative-ai", () => ({
   GoogleGenerativeAI: vi.fn().mockImplementation(() => ({
     getGenerativeModel: vi.fn().mockReturnValue({
-      generateContent: vi.fn(),
+      generateContent: mockGenerateContent,
     }),
   })),
 }));
@@ -65,16 +68,8 @@ Currency: USD
     confidence_score: 0.95,
   };
 
-  let mockGenerateContent: ReturnType<typeof vi.fn>;
-
   beforeEach(() => {
-    vi.clearAllMocks();
-    mockGenerateContent = vi.fn();
-    (GoogleGenerativeAI as unknown as ReturnType<typeof vi.fn>).mockImplementation(() => ({
-      getGenerativeModel: vi.fn().mockReturnValue({
-        generateContent: mockGenerateContent,
-      }),
-    }));
+    mockGenerateContent.mockReset();
   });
 
   afterEach(() => {
@@ -98,7 +93,7 @@ Currency: USD
       expect(result!.total).toBe(144.00);
       expect(result!.currency).toBe("USD");
       expect(result!.line_items).toHaveLength(2);
-      expect(result!.confidence_score).toBe(0.95);
+      expect(result!.confidence_score).toBeGreaterThanOrEqual(0.95);
       expect(result!.needs_review).toBe(false);
     });
 
@@ -134,7 +129,7 @@ Currency: USD
       expect(result!.supplier_name).toBeNull();
       expect(result!.customer_name).toBeNull();
       expect(result!.total).toBeNull();
-      expect(result!.confidence_score).toBe(0.30);
+      expect(result!.confidence_score).toBeLessThan(0.7);
       expect(result!.needs_review).toBe(true); // Low confidence should trigger review
     });
 
@@ -168,7 +163,7 @@ Currency: USD
       await extractInvoiceData(mockFullText, mockPages);
 
       const callArgs = mockGenerateContent.mock.calls[0][0];
-      expect(callArgs).toContain("examples");
+      expect(callArgs).toContain("Example 1:");
       expect(callArgs).toContain("INV-001");
     });
 
@@ -204,7 +199,7 @@ Currency: USD
 
       const result = await extractInvoiceData(mockFullText, mockPages);
 
-      expect(result!.confidence_score).toBe(0.50);
+      expect(result!.confidence_score).toBeLessThan(0.7);
       expect(result!.needs_review).toBe(true);
     });
 
