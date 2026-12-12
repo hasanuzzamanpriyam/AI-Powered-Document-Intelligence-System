@@ -16,57 +16,146 @@ Monorepo for uploading invoices/documents (PDF, images, spreadsheets), extractin
 - `apps/api` - Fastify API + workers
 - `apps/web` - Next.js frontend
 - `packages/shared` - shared types/schemas/constants/validation
-- `docs/` - schema, architecture, evaluation report
+- `docs/` - schema, architecture, evaluation report, AI disclosure
 - `scripts/` - evaluation harness
 
 ## Setup
-1. Install deps
+
+### Prerequisites
+- Node.js 20+
+- pnpm 9+
+- Docker & Docker Compose
+
+### Step-by-Step
+
+1. **Install dependencies**
    ```bash
    pnpm install
    ```
-2. Copy env
+
+2. **Copy and configure environment**
    ```bash
    cp .env.example .env
    ```
-   Set real values for `GEMINI_API_KEY`, `BETTER_AUTH_SECRET`, DB/Redis URLs as needed.
-3. Start infra
+   Edit `.env` and set real values for:
+   - `GEMINI_API_KEY` — Google Gemini API key (required for extraction & embeddings)
+   - `BETTER_AUTH_SECRET` — Random string ≥32 chars (e.g., `openssl rand -base64 32`)
+   - `DATABASE_URL` — PostgreSQL connection (default: `postgresql://postgres:postgres@localhost:5432/document_intelligence`)
+   - `REDIS_URL` — Redis connection (default: `redis://localhost:6379`)
+   - `BETTER_AUTH_URL` — API base URL (default: `http://localhost:3000`)
+   - `WEB_URL` — Frontend URL (default: `http://localhost:3001`)
+
+3. **Start infrastructure (PostgreSQL + Redis)**
    ```bash
    docker compose up -d
    ```
-4. Push schema
+   This starts:
+   - PostgreSQL 16 with pgvector on port 5432
+   - Redis 7 on port 6379
+
+4. **Push database schema**
    ```bash
    pnpm --filter @document-intelligence/api db:push
    ```
-5. (Optional) seed
+   This applies `apps/api/src/db/schema.sql` (synced with `docs/schema.sql`).
+
+5. **(Optional) Seed sample data**
    ```bash
    pnpm --filter @document-intelligence/api db:seed
    ```
 
-## Run
-- API: `pnpm --filter @document-intelligence/api dev` (http://localhost:3000)
-- Worker: `pnpm --filter @document-intelligence/api worker`
-- Web: `pnpm --filter @document-intelligence/web dev` (http://localhost:3001)
+## Run (Development)
 
-## Tests / Build
-- `pnpm --filter @document-intelligence/shared build`
-- `pnpm --filter @document-intelligence/api test`
-- `pnpm --filter @document-intelligence/api build`
-- `pnpm --filter @document-intelligence/web build`
+Open three terminals:
 
-## API (core)
-- `POST /api/documents/upload` (multipart, supports multiple files via `file` fields)
-- `GET /api/documents`
-- `GET /api/documents/:id/status`
-- `GET /api/documents/:id/result`
-- `POST /api/documents/:id/corrections`
-- `POST /api/documents/:id/reprocess`
-- `GET /api/search?q=...&semantic=true&supplier_name=...&status=...`
+| Terminal | Command | Service |
+|----------|---------|---------|
+| 1 | `pnpm --filter @document-intelligence/api dev` | API at http://localhost:3000 |
+| 2 | `pnpm --filter @document-intelligence/api worker` | BullMQ workers |
+| 3 | `pnpm --filter @document-intelligence/web dev` | Web at http://localhost:3001 |
+
+### Key URLs
+- **API health**: `GET http://localhost:3000/api/health`
+- **API docs (Swagger)**: `http://localhost:3000/docs`
+- **Web UI**: `http://localhost:3001`
+- **Login page**: `http://localhost:3001/login`
+
+## Tests & Build
+
+```bash
+# Shared package
+pnpm --filter @document-intelligence/shared build
+pnpm --filter @document-intelligence/shared test
+
+# API
+pnpm --filter @document-intelligence/api test
+pnpm --filter @document-intelligence/api build
+
+# Web
+pnpm --filter @document-intelligence/web run check-types
+pnpm --filter @document-intelligence/web build
+pnpm --filter @document-intelligence/web test
+```
+
+## API (Core Endpoints)
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `POST` | `/api/documents/upload` | Multi-file upload (multipart `file` fields) |
+| `GET` | `/api/documents` | List documents (pagination, filters) |
+| `GET` | `/api/documents/:id` | Document metadata |
+| `GET` | `/api/documents/:id/status` | Processing status + progress |
+| `GET` | `/api/documents/:id/result` | Full extraction + validation + corrections |
+| `POST` | `/api/documents/:id/reprocess` | Re-queue document for processing |
+| `POST` | `/api/documents/:id/corrections` | Submit manual field correction |
+| `GET` | `/api/search` | Keyword + semantic search |
+| `GET` | `/api/documents/search` | Alias for `/api/search` |
+| `GET` | `/api/health` | Basic health check |
+| `GET` | `/api/health/detailed` | Health + DB + queue checks |
+
+## Authentication
+
+**Implementation note:** The original plan specified **JWT Bearer authentication via Better Auth**. The actual implementation uses **Better Auth session-cookie authentication** (session tokens in cookies, validated via `auth.api.getSession()`).
+
+- **Dev bypass**: When `NODE_ENV=development` and `DISABLE_AUTH!==false`, the auth middleware allows unauthenticated API access for local testing.
+- **Production**: Set `DISABLE_AUTH=false` to enforce Better Auth session validation. No separate JWT/Bearer token flow is implemented.
+- **Login UI**: Frontend provides `/login` page for email/password sign-in and sign-up via Better Auth.
+
+See `docs/ai-disclosure.md` for full details.
 
 ## Notes / Fixes Applied
+
 - Image preprocessing uses **sharp** (no native `canvas` dependency for preprocessing).
 - Scanned PDF OCR renders PDF pages to PNG buffers using **pdfjs-dist + @napi-rs/canvas**, preprocesses with sharp, then runs Tesseract.js per page (no placeholder OCR).
 - `extracted_invoices.document_id` and `document_embeddings.document_id` have **UNIQUE** constraints so upserts using `ON CONFLICT (document_id)` work.
 - `docs/schema.sql` is kept in sync with `apps/api/src/db/schema.sql`.
+- Web hang fix: removed remote `next/font/google` dependency that caused compile hang on `ECONNRESET`; uses local font fallbacks.
+- MIME normalization by filename extension for supported files misreported as `application/octet-stream`/`text/plain`.
 
 ## Evaluation
+
 See `docs/evaluation-report.md` and `scripts/evaluate.ts`. No fabricated metrics are included.
+
+### Real Evaluation Caveats
+
+The evaluation report reflects a **measured run with a valid Gemini API key** on the 3-case sample dataset (`scripts/eval-sample.json`):
+
+- **Overall field accuracy**: 9/12 (75.0%)
+- **Per-field**: `invoice_number` 2/3, `supplier_name` 2/3, `currency` 3/3, `total` 2/3
+
+**Important caveats:**
+
+1. **Earlier invalid-key run**: An earlier local run used an invalid Gemini API key, which exercised the heuristic fallback path exclusively. That run is **not** representative of Gemini extraction quality. The current report reflects the real Gemini-backed run.
+
+2. **Noisy PNG OCR**: The `invoice_northwind.png` case (scanned/noisy image) fell back to heuristic extraction (`_fallback` marker present in `raw_llm_json`), missing `invoice_number`, `supplier_name`, and `total` fields. Currency (`USD`) was matched by default. This reflects real OCR limitations on low-quality images.
+
+3. **Embedding vector normalization**: The `gemini-embedding-001` model returns **3072-dimension** vectors, but the PostgreSQL `pgvector` schema defines `vector(768)`. The embedding service (`apps/api/src/services/embedding-service.ts`) now **normalizes vectors to 768 dimensions** (truncates if larger, zero-pads if smaller) so embeddings persist without schema changes. This is a compatibility fix; semantic quality may differ from a native 768-dimension model.
+
+4. **No fabricated metrics**: All numbers in the evaluation report are from actual measured runs against the local API stack. No metrics were fabricated or estimated.
+
+## Documentation
+
+- `docs/architecture.md` — System architecture with Mermaid diagram
+- `docs/schema.sql` — Database schema (source of truth)
+- `docs/evaluation-report.md` — Measured evaluation results
+- `docs/ai-disclosure.md` — AI tool usage, auth note, setup overview, evaluation caveats

@@ -90,3 +90,64 @@ The original implementation plan specified **JWT authentication via Better Auth*
 - **Development convenience**: The auth middleware includes a bypass for local development to allow unauthenticated API testing.
 
 This is a documented deviation from the plan. For production deployment, the dev bypass should be removed (`DISABLE_AUTH=false`) and proper session management via Better Auth should be used.
+
+---
+
+## Local Setup & Run Overview
+
+### Prerequisites
+- Node.js 20+
+- pnpm 9+
+- Docker & Docker Compose
+
+### Quick Start
+
+```bash
+# 1. Install dependencies
+pnpm install
+
+# 2. Start PostgreSQL + Redis
+docker compose up -d
+
+# 3. Copy and configure environment
+cp .env.example .env
+# Edit .env with your GEMINI_API_KEY, BETTER_AUTH_SECRET, DATABASE_URL, REDIS_URL
+
+# 4. Push database schema
+pnpm --filter @document-intelligence/api db:push
+
+# 5. (Optional) Seed sample data
+pnpm --filter @document-intelligence/api db:seed
+
+# 6. Start development servers (three terminals)
+# Terminal 1: API
+pnpm --filter @document-intelligence/api dev
+# Terminal 2: Worker
+pnpm --filter @document-intelligence/api worker
+# Terminal 3: Web
+pnpm --filter @document-intelligence/web dev
+```
+
+### Service URLs
+- API: http://localhost:3000 (health: `/api/health`)
+- Web: http://localhost:3001
+- API Docs (Swagger): http://localhost:3000/docs
+
+---
+
+## Real Evaluation Caveats
+
+The evaluation report (`docs/evaluation-report.md`) reflects a **measured run with a valid Gemini API key** on the 3-case sample dataset (`scripts/eval-sample.json`):
+
+- **Overall field accuracy**: 9/12 (75.0%)
+- **Per-field**: `invoice_number` 2/3, `supplier_name` 2/3, `currency` 3/3, `total` 2/3
+
+### Important Caveats
+
+1. **Earlier invalid-key run**: An earlier local run used an invalid Gemini API key, which exercised the heuristic fallback path exclusively. That run is **not** representative of Gemini extraction quality. The current report reflects the real Gemini-backed run.
+
+2. **Noisy PNG OCR**: The `invoice_northwind.png` case (scanned/noisy image) fell back to heuristic extraction (`_fallback` marker present in `raw_llm_json`), missing `invoice_number`, `supplier_name`, and `total` fields. Currency (`USD`) was matched by default. This reflects real OCR limitations on low-quality images.
+
+3. **Embedding vector normalization**: The `gemini-embedding-001` model returns **3072-dimension** vectors, but the PostgreSQL `pgvector` schema defines `vector(768)`. The embedding service (`apps/api/src/services/embedding-service.ts`) now **normalizes vectors to 768 dimensions** (truncates if larger, zero-pads if smaller) so embeddings persist without schema changes. This is a compatibility fix; semantic quality may differ from a native 768-dimension model.
+
+4. **No fabricated metrics**: All numbers in the evaluation report are from actual measured runs against the local API stack. No metrics were fabricated or estimated.
