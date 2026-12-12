@@ -4,28 +4,8 @@
 import * as fs from "fs/promises";
 import * as path from "path";
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
-import { fileURLToPath } from "url";
 
-// Configure pdfjs-dist worker
-function getWorkerPath(): string {
-  try {
-    const pdfjsDistPath = require.resolve("pdfjs-dist");
-    const pdfjsDistDir = path.dirname(pdfjsDistPath);
-    const workerPath = path.join(pdfjsDistDir, "..", "legacy", "build", "pdf.worker.mjs");
-    return `file://${workerPath}`;
-  } catch {
-    const workerUrl = new URL(
-      "pdfjs-dist/legacy/build/pdf.worker.mjs",
-      import.meta.url
-    );
-    return workerUrl.href;
-  }
-}
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = getWorkerPath();
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const PDFJS_DISABLE_WORKER = true;
 
 export interface PDFPage {
   pageNumber: number;
@@ -59,7 +39,7 @@ export async function processPDF(filePath: string): Promise<PDFProcessResult> {
 
   // Load PDF document
   const data = new Uint8Array(await fs.readFile(filePath));
-  const pdfDoc = await pdfjsLib.getDocument({ data }).promise;
+  const pdfDoc = await (pdfjsLib.getDocument({ data, disableWorker: PDFJS_DISABLE_WORKER } as any) as any).promise;
 
   const pages: PDFPage[] = [];
   let hasText = false;

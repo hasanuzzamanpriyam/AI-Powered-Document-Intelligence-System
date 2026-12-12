@@ -1,35 +1,17 @@
 /**
  * OCR Preprocessor - Image preprocessing with sharp for better OCR results
- * Uses sharp instead of canvas for Windows compatibility
- * Uses pdf2pic for PDF to image conversion
+ * Uses sharp (not canvas) for preprocessing - Windows-safe.
+ * Renders scanned PDF pages to PNG buffers via pdfjs-dist + @napi-rs/canvas for OCR.
  */
 import sharp from "sharp";
 import * as fs from "fs/promises";
 import * as path from "path";
-import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
 import { fileURLToPath } from "url";
-import pdf2pic from "pdf2pic";
+import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
+import { createCanvas } from "@napi-rs/canvas";
 
-// Configure pdfjs-dist worker - find worker path dynamically
-function getWorkerPath(): string {
-  try {
-    // Try to resolve from pdfjs-dist package
-    const pdfjsDistPath = require.resolve("pdfjs-dist");
-    const pdfjsDistDir = path.dirname(pdfjsDistPath);
-    // In pnpm, the actual legacy build is in the package root
-    const workerPath = path.join(pdfjsDistDir, "..", "legacy", "build", "pdf.worker.mjs");
-    return `file://${workerPath}`;
-  } catch {
-    // Fallback: use import.meta.url based resolution
-    const workerUrl = new URL(
-      "pdfjs-dist/legacy/build/pdf.worker.mjs",
-      import.meta.url
-    );
-    return workerUrl.href;
-  }
-}
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = getWorkerPath();
+// pdfjs-dist v4 legacy build in Node: disable worker to avoid worker resolution issues in ESM/pnpm.
+const PDFJS_DISABLE_WORKER = true;
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -129,19 +111,15 @@ export async function preprocessImage(
 }
 
 /**
- * Preprocess a PDF file for OCR by rendering each page to an image
- * and then applying image preprocessing
- * Uses pdf2pic for PDF to image conversion (requires ImageMagick/GraphicsMagick)
- * Falls back to pdfjs-dist if pdf2pic fails
- * @param inputPath - Path to the input PDF file
- * @param options - Preprocessing options
- * @returns Array of paths to processed image files (one per page)
+ * Preprocess a scanned PDF for OCR by rendering each page to a PNG buffer,
+ * preprocessing with sharp, then saving as PNG for Tesseract.
+ *
+ * This performs REAL rasterization (no placeholder text images).
  */
 export async function preprocessPDFForOCR(
   inputPath: string,
   options: PreprocessOptions = {}
 ): Promise<string[]> {
-  // Validate input file exists
   try {
     await fs.access(inputPath);
   } catch {
@@ -156,91 +134,64 @@ export async function preprocessPDFForOCR(
     denoise: options.denoise ?? false,
   };
 
-  // Generate output directory for PDF pages
   const baseName = path.basename(inputPath, path.extname(inputPath));
   const outputDir = path.join(path.dirname(inputPath), `pdf-pages-${baseName}-${Date.now()}`);
   await fs.mkdir(outputDir, { recursive: true });
 
-  // Try pdf2pic first (requires ImageMagick/GraphicsMagick)
-  try {
-    const converter = pdf2pic.fromPath(inputPath, {
-      density: opts.dpi,
-      saveFilename: `page`,
-      savePath: outputDir,
-      format: "png",
-      width: Math.floor(8.5 * opts.dpi), // 8.5 inches at DPI
-      height: Math.floor(11 * opts.dpi), // 11 inches at DPI
-    });
-
-    const results = await converter.bulk(-1); // -1 means all pages
-    const processedPaths: string[] = [];
-
-    for (const result of results) {
-      // Preprocess the page image
-      if (result.path) {
-        const processedPath = await preprocessImage(result.path, opts);
-        processedPaths.push(processedPath);
-      }
-    }
-
-    return processedPaths;
-  } catch (pdf2picError) {
-    // Fallback: use pdfjs-dist with a simpler approach
-    console.warn("pdf2pic failed, falling back to pdfjs-dist:", pdf2picError);
-    
-    return await preprocessPDFForOCRFallback(inputPath, outputDir, opts);
-  }
-}
-
-/**
- * Fallback PDF to image conversion using pdfjs-dist
- * Creates placeholder SVG images with page text for each page
- * since actual PDF rendering to images requires native dependencies
- */
-async function preprocessPDFForOCRFallback(
-  inputPath: string,
-  outputDir: string,
-  opts: Required<PreprocessOptions>
-): Promise<string[]> {
-  // Load PDF document
   const data = new Uint8Array(await fs.readFile(inputPath));
-  const pdfDoc = await pdfjsLib.getDocument({ data }).promise;
-  
+  const loadingTask = pdfjsLib.getDocument({
+    data,
+    disableWorker: PDFJS_DISABLE_WORKER,
+  } as any);
+  const pdfDoc = await loadingTask.promise;
+
   if (pdfDoc.numPages === 0) {
     throw new Error("No pages found in PDF");
   }
 
-  // Calculate scale factor for DPI (72 DPI is default for PDF)
   const scale = opts.dpi / 72;
-
-  // Render each page to a placeholder image
   const processedPaths: string[] = [];
-  
+
   for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
     const page = await pdfDoc.getPage(pageNum);
     const viewport = page.getViewport({ scale });
-    
-    // Get page text content for placeholder
-    const textContent = await page.getTextContent();
-    const pageText = textContent.items.map((item: any) => item.str).join(" ").slice(0, 200);
-    
-    // Create a simple text-based placeholder image using sharp
-    const placeholderSvg = `
-      <svg width="${viewport.width}" height="${viewport.height}" xmlns="http://www.w3.org/2000/svg">
-        <rect width="100%" height="100%" fill="white"/>
-        <text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="monospace" font-size="14" fill="black">
-          Page ${pageNum} - ${pageText}
-        </text>
-      </svg>
-    `;
-    
-    const pagePath = path.join(outputDir, `page-${pageNum}.png`);
-    await sharp(Buffer.from(placeholderSvg))
-      .png()
-      .toFile(pagePath);
-    
-    // Preprocess the page image
-    const processedPath = await preprocessImage(pagePath, opts);
+    const width = Math.ceil(viewport.width);
+    const height = Math.ceil(viewport.height);
+
+    // Render page to PNG buffer using pdfjs + napi-rs canvas
+    const canvas = createCanvas(width, height);
+    const context = canvas.getContext("2d");
+
+    // White background to avoid transparent/black artifacts
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, width, height);
+
+    // pdfjs expects a canvas-like object; napi-rs canvas is compatible at runtime.
+    await (page as any).render({
+      canvasContext: context as any,
+      viewport,
+    }).promise;
+
+    const pagePngBuffer = canvas.toBuffer("image/png");
+
+    // Preprocess rendered PNG buffer with sharp (grayscale/contrast/resize/denoise)
+    let pipeline = sharp(pagePngBuffer);
+    if (opts.grayscale) pipeline = pipeline.grayscale();
+    if (opts.contrast !== 1.0) {
+      pipeline = pipeline.linear(opts.contrast, -(128 * (opts.contrast - 1)));
+    }
+    if (opts.resize.width || opts.resize.height) {
+      pipeline = pipeline.resize(opts.resize.width, opts.resize.height, {
+        fit: "inside",
+        withoutEnlargement: true,
+      });
+    }
+    if (opts.denoise) {
+      pipeline = pipeline.median(3);
+    }
+
+    const processedPath = path.join(outputDir, `page-${pageNum}-processed.png`);
+    await pipeline.png({ compressionLevel: 9 }).toFile(processedPath);
     processedPaths.push(processedPath);
   }
 

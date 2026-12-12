@@ -21,7 +21,7 @@ export const dateRangeSchema = z.object({
   date_to: z.date().optional(),
 });
 
-const supportedMimeTypeSchema = z.enum([
+export const supportedMimeTypeSchema = z.enum([
   "application/pdf",
   "image/jpeg",
   "image/png",

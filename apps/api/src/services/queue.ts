@@ -6,9 +6,10 @@ import Redis from 'ioredis';
 import { env } from '../config/env.js';
 import type { ProcessingJobData, EmbeddingJobData } from '@document-intelligence/shared';
 
-// Redis connection - use require for ioredis v5+ compatibility
-const RedisClient = require('ioredis').default || require('ioredis');
-const connection = new RedisClient(env.REDIS_URL, {
+// ioredis v5+ default export is the Redis class
+const RedisClient = Redis.default || Redis;
+
+export const connection = new RedisClient(env.REDIS_URL, {
   maxRetriesPerRequest: null,
   enableReadyCheck: true,
   lazyConnect: true,

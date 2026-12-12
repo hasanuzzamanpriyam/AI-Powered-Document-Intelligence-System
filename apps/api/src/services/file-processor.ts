@@ -7,11 +7,8 @@ import * as path from "path";
 import { processPDF, PDFProcessResult, PDFPage } from "./pdf-processor.js";
 import { processImage, OCRResult } from "./image-processor.js";
 import { processSpreadsheet, spreadsheetToText, SpreadsheetResult, SpreadsheetSheet } from "./spreadsheet-processor.js";
+import { preprocessPDFForOCR } from "./ocr-preprocessor.js";
 import { SUPPORTED_MIME_TYPES, FILE_TYPE_CATEGORIES, SupportedMimeType } from "@document-intelligence/shared";
-import { fileURLToPath } from "url";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 export interface FilePage {
   pageNumber: number;
@@ -90,19 +87,43 @@ export async function processFile(filePath: string, mimeType: string): Promise<F
   switch (category) {
     case "pdf": {
       const pdfResult: PDFProcessResult = await processPDF(filePath);
-      
-      const pages: FilePage[] = pdfResult.pages.map((page: PDFPage) => ({
-        pageNumber: page.pageNumber,
-        text: page.text,
-      }));
 
-      const fullText = pdfResult.pages
-        .map((page: PDFPage) => page.text)
-        .join("\n\n");
+      // If digital PDF has extractable text, use it directly.
+      if (pdfResult.hasText) {
+        const pages: FilePage[] = pdfResult.pages.map((page: PDFPage) => ({
+          pageNumber: page.pageNumber,
+          text: page.text,
+        }));
 
+        const fullText = pdfResult.pages.map((page: PDFPage) => page.text).join("\n\n").trim();
+
+        return {
+          pages,
+          pageCount: pdfResult.totalPages,
+          sheetCount: 0,
+          fullText,
+          mimeType: mimeType as SupportedMimeType,
+        };
+      }
+
+      // Scanned/image-only PDF: render each page to PNG buffer/image, preprocess with sharp, then OCR.
+      const renderedPagePaths = await preprocessPDFForOCR(filePath, {
+        dpi: 300,
+        grayscale: true,
+        contrast: 1.2,
+        denoise: true,
+      });
+
+      const pages: FilePage[] = [];
+      for (let i = 0; i < renderedPagePaths.length; i++) {
+        const ocr = await processImage(renderedPagePaths[i]!, { grayscale: false, contrast: 1.0, denoise: false });
+        pages.push({ pageNumber: i + 1, text: ocr.text || "" });
+      }
+
+      const fullText = pages.map((p) => p.text).join("\n\n").trim();
       return {
         pages,
-        pageCount: pdfResult.totalPages,
+        pageCount: pages.length || pdfResult.totalPages,
         sheetCount: 0,
         fullText,
         mimeType: mimeType as SupportedMimeType,
