@@ -17,8 +17,8 @@
     "baseUrl": ".",
     "paths": {
       "@document-intelligence/shared": ["packages/shared/src"],
-      "@document-intelligence/api": ["packages/api/src"],
-      "@document-intelligence/web": ["packages/web/src"]
+      "@document-intelligence/api": ["apps/api/src/index.ts"],
+      "@document-intelligence/web": ["apps/web/src/index.ts"]
     }
   },
   "exclude": ["node_modules", "dist", ".turbo"]

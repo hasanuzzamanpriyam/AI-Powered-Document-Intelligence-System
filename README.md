@@ -6,15 +6,11 @@ A monorepo for an AI-powered document intelligence platform built with Turborepo
 
 ```
 document-intelligence/
-├── apps/                    # Applications (to be created in later tasks)
-│   ├── api/                 # Hono API server
+├── apps/                    # Applications
+│   ├── api/                 # Fastify API server
 │   └── web/                 # Next.js frontend
-├── packages/                # Shared packages (to be created in later tasks)
-│   ├── shared/              # Shared types, utilities, and constants
-│   ├── api/                 # API client and types
-│   ├── web/                 # Web UI components
-│   ├── database/            # Prisma schema and database client
-│   └── queue/               # BullMQ queue configuration
+├── packages/                # Shared packages
+│   └── shared/              # Shared types, utilities, and constants
 ├── docker/                  # Docker initialization scripts
 │   └── init-db.sql          # Database initialization (pgvector, enums)
 ├── docker-compose.yml       # PostgreSQL (pgvector) and Redis services
@@ -52,13 +48,7 @@ document-intelligence/
    # Edit .env with your actual values (especially GEMINI_API_KEY and BETTER_AUTH_SECRET)
    ```
 
-4. **Generate database client and push schema (after database package is added):**
-   ```bash
-   pnpm db:generate
-   pnpm db:push
-   ```
-
-5. **Start development servers:**
+4. **Start development servers:**
    ```bash
    pnpm dev
    ```
@@ -94,9 +84,6 @@ document-intelligence/
 | `pnpm lint` | Run linting across all packages |
 | `pnpm test` | Run tests across all packages |
 | `pnpm test:watch` | Run tests in watch mode |
-| `pnpm db:generate` | Generate Prisma client |
-| `pnpm db:push` | Push database schema |
-| `pnpm db:studio` | Open Prisma Studio |
 | `pnpm format` | Format code with Prettier |
 | `pnpm check-types` | Type-check all packages |
 

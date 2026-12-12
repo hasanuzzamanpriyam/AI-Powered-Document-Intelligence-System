@@ -21,7 +21,7 @@
       "persistent": true
     },
     "db:generate": {
-      "outputs": ["prisma/migrations/**"]
+      "outputs": []
     },
     "db:push": {
       "outputs": []

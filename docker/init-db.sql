@@ -5,6 +5,7 @@ CREATE EXTENSION IF NOT EXISTS vector;
 CREATE TYPE document_status AS ENUM (
   'pending',
   'processing',
+  'needs_review',
   'completed',
   'failed'
 );
@@ -16,11 +17,11 @@ CREATE TYPE validation_severity AS ENUM (
 );
 
 CREATE TYPE job_status AS ENUM (
-  'queued',
-  'running',
+  'waiting',
+  'active',
   'completed',
   'failed',
-  'cancelled'
+  'delayed'
 );
 
 -- Grant all privileges on the database to postgres user
