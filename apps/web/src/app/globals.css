@@ -5,6 +5,9 @@
 :root {
   --bg: #f6f2e9;
   --ink: #1c232b;
+  --font-sans: "Aptos", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-serif: "Georgia", "Iowan Old Style", "Palatino Linotype", "Book Antiqua", serif;
+  --font-mono: "Consolas", "Cascadia Mono", "Courier New", monospace;
 }
 
 html, body { min-height: 100%; }

@@ -13,6 +13,7 @@ export async function registerRoutes(fastify: FastifyInstance): Promise<void> {
   // Document routes at /api/documents
   await fastify.register(documentRoutes, { prefix: '/api/documents' });
 
-  // Search routes at /api/documents (same prefix as documents)
+  // Search routes (support both /api/search and /api/documents/search for compatibility)
+  await fastify.register(searchRoutes, { prefix: '/api' });
   await fastify.register(searchRoutes, { prefix: '/api/documents' });
 }

@@ -133,7 +133,7 @@ Currency: USD
       expect(result!.needs_review).toBe(true); // Low confidence should trigger review
     });
 
-    it("should handle malformed JSON response", async () => {
+    it("should handle malformed JSON response with heuristic fallback", async () => {
       mockGenerateContent.mockResolvedValueOnce({
         response: {
           text: () => "Invalid JSON response",
@@ -142,15 +142,19 @@ Currency: USD
 
       const result = await extractInvoiceData(mockFullText, mockPages);
 
-      expect(result).toBeNull();
+      expect(result).not.toBeNull();
+      expect(result!.needs_review).toBe(true);
+      expect((result!.raw_llm_json as any)?._fallback).toBe("heuristic");
     });
 
-    it("should handle API errors gracefully", async () => {
+    it("should handle API errors gracefully with heuristic fallback", async () => {
       mockGenerateContent.mockRejectedValueOnce(new Error("API rate limit exceeded"));
 
       const result = await extractInvoiceData(mockFullText, mockPages);
 
-      expect(result).toBeNull();
+      expect(result).not.toBeNull();
+      expect(result!.needs_review).toBe(true);
+      expect((result!.raw_llm_json as any)?._fallback).toBe("heuristic");
     });
 
     it("should include few-shot examples in prompt", async () => {

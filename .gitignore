@@ -51,3 +51,15 @@ docker-compose.override.yml
 
 # Misc
 *.tsbuildinfo
+# Generated eval/smoke artifacts
+scripts/eval-run-output.txt
+scripts/samples/upload-response*.json
+scripts/samples/result-*.json
+scripts/samples/search-*.json
+apps/api/uploads/
+
+# Local sample/eval artifacts
+scripts/samples/
+scripts/eval-run-output*.txt
+scripts/eval-run-output*.json
+

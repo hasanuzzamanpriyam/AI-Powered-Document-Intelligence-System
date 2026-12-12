@@ -29,6 +29,28 @@ const MIME_TO_EXT: Record<string, string> = {
   "text/csv": ".csv",
 };
 
+const EXT_TO_MIME: Record<string, string> = {
+  ".pdf": "application/pdf",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".tif": "image/tiff",
+  ".tiff": "image/tiff",
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".xls": "application/vnd.ms-excel",
+  ".csv": "text/csv",
+};
+
+function normalizeMimeType(mimeType: string, filename?: string): string {
+  const lower = (mimeType || "").toLowerCase();
+  const ext = extname(filename || "").toLowerCase();
+  if (SUPPORTED_MIME_TYPES.includes(lower as any)) return lower;
+  if ((lower === "application/octet-stream" || lower === "text/plain" || lower === "application/vnd.ms-excel" || lower === "") && ext && EXT_TO_MIME[ext]) {
+    return EXT_TO_MIME[ext];
+  }
+  return lower;
+}
+
 const documentParamsSchema = {
   type: "object",
   properties: { id: { type: "string", format: "uuid" } },
@@ -67,9 +89,9 @@ export async function documentRoutes(fastify: FastifyInstance): Promise<void> {
 
     for await (const part of parts) {
       try {
-        const mimeType = part.mimetype;
+        const mimeType = normalizeMimeType(part.mimetype, part.filename);
         if (!SUPPORTED_MIME_TYPES.includes(mimeType as any)) {
-          errors.push({ filename: part.filename, code: "UNSUPPORTED_TYPE", message: `Unsupported file type: ${mimeType}` });
+          errors.push({ filename: part.filename, code: "UNSUPPORTED_TYPE", message: `Unsupported file type: ${part.mimetype}` });
           // drain stream
           await part.toBuffer().catch(() => undefined);
           continue;

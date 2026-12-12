@@ -7,7 +7,7 @@ import { EMBEDDING_DIMENSION } from "@document-intelligence/shared";
 
 // Initialize Gemini client for embeddings
 const genAI = new GoogleGenerativeAI(env.GEMINI_API_KEY);
-const embeddingModel = genAI.getGenerativeModel({ model: "text-embedding-004" });
+const embeddingModel = genAI.getGenerativeModel({ model: env.GEMINI_EMBEDDING_MODEL || "text-embedding-004" });
 
 /**
  * Generate a single embedding for text

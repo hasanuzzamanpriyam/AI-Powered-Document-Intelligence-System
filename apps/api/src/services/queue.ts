@@ -61,16 +61,16 @@ export const documentProcessingEvents = isTest ? (null as any) : new QueueEvents
 export const embeddingGenerationEvents = isTest ? (null as any) : new QueueEvents(QUEUE_NAMES.embeddingGeneration, { connection });
 
 if (!isTest && documentProcessingEvents && embeddingGenerationEvents) {
-  documentProcessingEvents.on('completed', ({ jobId, returnvalue }) => {
+  documentProcessingEvents.on('completed', ({ jobId, returnvalue }: { jobId: string; returnvalue: unknown }) => {
     console.log(`Document processing job ${jobId} completed`, returnvalue);
   });
-  documentProcessingEvents.on('failed', ({ jobId, failedReason }) => {
+  documentProcessingEvents.on('failed', ({ jobId, failedReason }: { jobId: string; failedReason: string }) => {
     console.error(`Document processing job ${jobId} failed:`, failedReason);
   });
-  embeddingGenerationEvents.on('completed', ({ jobId, returnvalue }) => {
+  embeddingGenerationEvents.on('completed', ({ jobId, returnvalue }: { jobId: string; returnvalue: unknown }) => {
     console.log(`Embedding generation job ${jobId} completed`, returnvalue);
   });
-  embeddingGenerationEvents.on('failed', ({ jobId, failedReason }) => {
+  embeddingGenerationEvents.on('failed', ({ jobId, failedReason }: { jobId: string; failedReason: string }) => {
     console.error(`Embedding generation job ${jobId} failed:`, failedReason);
   });
 }

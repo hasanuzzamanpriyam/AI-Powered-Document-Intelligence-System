@@ -7,7 +7,92 @@ import type { ExtractedInvoice, LineItem } from "@document-intelligence/shared";
 
 // Initialize Gemini client
 const genAI = new GoogleGenerativeAI(env.GEMINI_API_KEY);
-const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+const model = genAI.getGenerativeModel({ model: env.GEMINI_MODEL || "gemini-1.5-flash" });
+
+function pick(text: string, patterns: RegExp[]): string | null {
+  for (const p of patterns) {
+    const m = text.match(p);
+    if (m?.[1]) return m[1].trim();
+  }
+  return null;
+}
+
+function parseAmount(v: string | null): number | null {
+  if (!v) return null;
+  const n = Number(String(v).replace(/[^0-9.-]/g, ""));
+  return Number.isFinite(n) ? n : null;
+}
+
+function parseDateValue(v: string | null): Date | null {
+  if (!v) return null;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function heuristicExtract(fullText: string): {
+  invoice_number: string | null;
+  invoice_date: Date | null;
+  due_date: Date | null;
+  supplier_name: string | null;
+  supplier_address: string | null;
+  supplier_tax_id: string | null;
+  customer_name: string | null;
+  customer_address: string | null;
+  customer_tax_id: string | null;
+  subtotal: number | null;
+  tax: number | null;
+  total: number | null;
+  currency: string;
+  line_items: LineItem[];
+  raw_llm_json: Record<string, unknown>;
+  needs_review: boolean;
+  confidence_score: number;
+} {
+  const text = fullText.replace(/\r/g, "");
+  const invoice_number = pick(text, [/invoice\s*(?:number|no\.?|#)\s*[:\-]?\s*([A-Z0-9-]+)/i, /\b(INV[- ]?\d+)\b/i]);
+  const invoice_date = parseDateValue(pick(text, [/invoice\s*date\s*[:\-]?\s*([0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{2,4})/i, /\bdate\s*[:\-]?\s*([0-9]{4}-[0-9]{2}-[0-9]{2})/i]));
+  const due_date = parseDateValue(pick(text, [/due\s*date\s*[:\-]?\s*([0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{2,4})/i]));
+  const supplier_name = pick(text, [/supplier(?:\s*name)?\s*[:\-]?\s*([^\n,]+)/i, /from\s*[:\-]?\s*([^\n]+)/i]);
+  const customer_name = pick(text, [/customer(?:\s*name)?\s*[:\-]?\s*([^\n,]+)/i, /bill\s*to\s*[:\-]?\s*([^\n]+)/i, /to\s*[:\-]?\s*([^\n]+)/i]);
+  const supplier_tax_id = pick(text, [/supplier\s*tax\s*id\s*[:\-]?\s*([A-Z0-9-]+)/i, /tax\s*id\s*[:\-]?\s*([A-Z0-9-]+)/i]);
+  const customer_tax_id = pick(text, [/customer\s*tax\s*id\s*[:\-]?\s*([A-Z0-9-]+)/i]);
+  const currency = pick(text, [/\bcurrency\s*[:\-]?\s*([A-Z]{3})\b/i]) || "USD";
+  const subtotal = parseAmount(pick(text, [/\bsubtotal\s*[:\-]?\s*([0-9,]+(?:\.[0-9]{2})?)/i]));
+  const tax = parseAmount(pick(text, [/\btax\s*[:\-]?\s*([0-9,]+(?:\.[0-9]{2})?)/i]));
+  const total = parseAmount(pick(text, [/\btotal\s*[:\-]?\s*([0-9,]+(?:\.[0-9]{2})?)/i]));
+
+  const line_items: LineItem[] = [];
+  const lineRegex = /([A-Za-z][A-Za-z0-9 ()/-]{2,}?)[\s|,]+(?:qty\s*[:\-]?\s*)?(\d+(?:\.\d+)?)\s*(?:x|@|,|\s)\s*(?:unit(?: price)?\s*[:\-]?\s*)?([0-9]+(?:\.[0-9]{2})?)\s*(?:=|,|\s)\s*(?:amount\s*[:\-]?\s*)?([0-9]+(?:\.[0-9]{2})?)/gi;
+  for (const m of text.matchAll(lineRegex)) {
+    line_items.push({ description: m[1].trim(), quantity: Number(m[2]), unit_price: Number(m[3]), amount: Number(m[4]) });
+  }
+
+  const parsed = {
+    invoice_number, invoice_date: invoice_date?.toISOString() ?? null, due_date: due_date?.toISOString() ?? null,
+    supplier_name, supplier_address: null, supplier_tax_id, customer_name, customer_address: null, customer_tax_id,
+    subtotal, tax, total, currency, line_items,
+  };
+  const confidence = calculateConfidence(parsed, 0.45);
+  return {
+    invoice_number,
+    invoice_date,
+    due_date,
+    supplier_name,
+    supplier_address: null,
+    supplier_tax_id,
+    customer_name,
+    customer_address: null,
+    customer_tax_id,
+    subtotal,
+    tax,
+    total,
+    currency,
+    line_items,
+    raw_llm_json: { ...parsed, _fallback: "heuristic" },
+    needs_review: true,
+    confidence_score: Math.min(confidence, 0.65),
+  };
+}
 
 // Few-shot examples for better extraction accuracy
 const FEW_SHOT_EXAMPLES = `
@@ -239,7 +324,7 @@ export async function extractInvoiceData(
     
     const parsed = parseLLMResponse(responseText);
     if (!parsed) {
-      return null;
+      return heuristicExtract(fullText);
     }
 
     // Validate and normalize the response
@@ -274,6 +359,6 @@ export async function extractInvoiceData(
     };
   } catch (error) {
     console.error("LLM extraction error:", error);
-    return null;
+    return heuristicExtract(fullText);
   }
 }
