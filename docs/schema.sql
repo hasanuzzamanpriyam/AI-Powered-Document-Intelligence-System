@@ -3,6 +3,109 @@
 -- PostgreSQL 16 + pgvector
 -- This file is the source of truth - synced to docs/schema.sql
 -- ============================================================================
+--
+-- Database ERD (Entity Relationship Diagram)
+--
+--                                                                        ┌─────────────────────────┐
+--                                                                        │    processing_jobs      │
+--                                                                        │─────────────────────────│
+--                                                                        │ id (PK)                 │
+--                                                                        │ job_id (UK)             │
+--                                                                        │ queue_name              │
+--                                                                        │ document_id (FK) ───────┼──┐
+--                                                                        │ job_type                │  │
+--                                                                        │ status (job_status)     │  │
+--                                                                        │ progress (0-100)        │  │
+--                                                                        │ error_message           │  │
+--                                                                        │ payload (JSONB)         │  │
+--                                                                        │ result (JSONB)          │  │
+--                                                                        │ started_at              │  │
+--                                                                        │ completed_at            │  │
+--                                                                        │ created_at              │  │
+--                                                                        │ updated_at              │  │
+--                                                                        └───────────┬─────────────┘   │
+--                                                                                    │
+--                                                                                    │ document_id (FK, nullable)
+--                                                                                    │
+-- ┌─────────────────┐                                                               │
+-- │   documents     │                                                               │
+-- │─────────────────│                                                               │
+-- │ id (PK)         │                                                               │
+-- │ filename        │                                                               │
+-- │ original_filename│                                                              │
+-- │ mime_type       │                                                               │
+-- │ file_size       │                                                               │
+-- │ storage_path    │                                                               │
+-- │ status (doc_    │                                                               │
+-- │   _status)      │                                                               │
+-- │ error_reason    │                                                               │
+-- │ page_count      │                                                               │
+-- │ sheet_count     │                                                               │
+-- │ uploaded_by     │                                                               │
+-- │ created_at      │                                                               │
+-- │ updated_at      │                                                               │
+-- │ processed_at    │                                                               │
+-- └───────┬─────────┘                                                               │
+--         │                                                                         │
+--         │ 1:M (document_id)                                                       │
+--         │                                                                         │
+--     ┌───┼────┬────────────────┬──────────────┐                                   │
+--     │   │    │                │              │                                   │
+--     ▼   ▼    ▼                ▼              ▼                                   │
+-- ┌─────────┐ ┌──────────────┐ ┌────────────┐ ┌───────────────┐ ┌──────────────┐  │
+-- │document_│ │  extracted_  │ │ validation_│ │  document_    │ │  document_   │  │
+-- │pages_or_│ │   invoices   │ │  issues    │ │ corrections  │ │ embeddings   │  │
+-- │ sheets  │ │              │ │            │ │              │ │              │  │
+-- │─────────│ │──────────────│ │────────────│ │──────────────│ │──────────────│  │
+-- │id (PK)  │ │id (PK)       │ │id (PK)     │ │id (PK)       │ │id (PK)       │  │
+-- │document_│ │document_id   │ │document_id │ │document_id   │ │document_id   │──┘
+-- │_id (FK) │ │(FK, UK)      │ │(FK)        │ │(FK)          │ │(FK, UK)      │
+-- │page_    │ │invoice_      │ │invoice_id  │ │invoice_id    │ │embedding     │
+-- │number   │ │  number      │ │(FK)        │ │(FK)          │ │  VECTOR(768) │
+-- │sheet_   │ │invoice_      │ │rule_code   │ │field_path    │ │content_      │
+-- │name     │ │  date        │ │severity    │ │old_value     │ │  summary     │
+-- │page_    │ │due_date      │ │message     │ │new_value     │ │created_at    │
+-- │type     │ │vendor_*      │ │field_name  │ │corrected_by  │ └──────────────┘
+-- │raw_text │ │customer_*    │ │resolved    │ │corrected_at  │
+-- │parsed_  │ │currency      │ │resolved_at │ └──────────────┘
+-- │rows     │ │subtotal      │ │created_at  │
+-- │created_ │ │tax_amount    │ └────────────┘
+-- │_at      │ │total_amount  │
+-- │updated_ │ │line_items    │
+-- │_at      │ │(JSONB)       │
+-- └─────────┘ │raw_llm_json  │
+--             │needs_review  │
+--             │confidence_   │
+--             │score         │
+--             │created_at    │
+--             │updated_at    │
+--             └──────────────┘
+--
+-- Relationship Summary:
+-- 
+-- documents (1) ─────< (M) document_pages_or_sheets    [CASCADE DELETE]
+-- documents (1) ─────< (M) extracted_invoices          [CASCADE DELETE, UNIQUE document_id]
+-- documents (1) ─────< (M) validation_issues           [CASCADE DELETE]
+-- documents (1) ─────< (M) document_corrections        [CASCADE DELETE]
+-- documents (1) ─────< (1) document_embeddings         [CASCADE DELETE, UNIQUE document_id]
+-- documents (1) ─────< (M) processing_jobs             [SET NULL on document delete]
+-- 
+-- extracted_invoices (1) ────< (M) validation_issues   [CASCADE DELETE, via invoice_id]
+-- extracted_invoices (1) ────< (M) document_corrections [CASCADE DELETE, via invoice_id]
+-- 
+-- Key Constraints:
+-- • extracted_invoices.document_id: UNIQUE (one invoice per document)
+-- • document_embeddings.document_id: UNIQUE (one embedding per document)
+-- • document_pages_or_sheets: UNIQUE (document_id, page_number, sheet_name)
+-- • processing_jobs.job_id: UNIQUE
+-- • Full-text search: GIN indexes on tsvector columns
+-- • Vector search: HNSW index on document_embeddings.embedding
+--
+-- ============================================================================
+-- Document Intelligence Database Schema
+-- PostgreSQL 16 + pgvector
+-- This file is the source of truth - synced to docs/schema.sql
+-- ============================================================================
 
 -- Enable required extensions
 CREATE EXTENSION IF NOT EXISTS vector;

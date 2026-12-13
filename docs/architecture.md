@@ -1,5 +1,58 @@
 # Architecture
 
+## System Architecture Diagram
+
+```
+┌─────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│                                    DOCUMENT INTELLIGENCE SYSTEM                                      │
+│                                            (Turborepo Monorepo)                                       │
+└─────────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+┌──────────────────┐         HTTPS/REST         ┌──────────────────┐         Internal          ┌──────────────────┐
+│                  │ ◄────────────────────────► │                  │ ◄─────────────────────► │                  │
+│   apps/web       │                            │   apps/api       │                         │  Worker Process  │
+│   (Next.js 14)   │                            │   (Fastify)      │                         │  (BullMQ)        │
+│                  │                            │                  │                         │                  │
+│  • Upload UI     │                            │  • POST /upload  │                         │  ┌────────────┐  │
+│  • Dashboard     │                            │  • GET /status   │                         │  │ Document   │  │
+│  • Detail/Corr   │                            │  • GET /result   │                         │  │ Processor  │  │
+│  • Search        │                            │  • POST /corr    │                         │  │  • PDF     │  │
+│  • Login         │                            │  • POST /reproc  │                         │  │  • Image   │  │
+│                  │                            │  • GET /search   │                         │  │  • XLSX    │  │
+└────────┬─────────┘                            └────────┬─────────┘                         │  │  • CSV     │  │
+         │                                               │                                   │  │  • OCR     │  │
+         │                    ┌──────────────────────────┼───────────────────────────────────┤  │  • Extract │  │
+         │                    │                          │                                   │  │  • Validate│  │
+         ▼                    ▼                          ▼                                   │  └─────┬──────┘  │
+┌─────────────────┐  ┌─────────────────┐      ┌─────────────────┐                          │        │          │
+│  Local FS       │  │   Redis 7       │      │  PostgreSQL 16  │                          │        ▼          │
+│  (uploads/)     │  │   (BullMQ)      │      │   + pgvector    │                          │  ┌────────────┐   │
+│                 │  │                 │      │                 │                          │  │ Embedding  │   │
+│  • PDF          │  │  • document     │      │  ┌───────────┐  │                          │  │ Generator  │   │
+│  • Images       │  │    Processing   │      │  │documents  │  │                          │  │  • Gemini  │   │
+│  • XLSX/CSV     │  │  • embedding    │      │  │pages/sheets│ │                          │  │    Embed   │   │
+│                 │  │    Generation   │      │  │invoices   │  │                          │  │  • pgvector│   │
+└─────────────────┘  └─────────────────┘      │  │issues     │  │                          │  └────────────┘   │
+         │                     │              │  │corrections│  │                          │        │          │
+         │                     │              │  │embeddings │  │                          │        ▼          │
+         │                     │              │  │jobs       │  │                          │  ┌────────────┐   │
+         │                     │              │  └───────────┘  │                          │  │  External  │   │
+         │                     │              │        │        │                          │  │  Services  │   │
+         │                     │              │        ▼        │                          │  │            │   │
+         │                     │              │  ┌───────────┐  │                          │  │ • Gemini   │   │
+         │                     │              │  │  Indexes  │  │                          │  │   1.5 Flash│   │
+         │                     │              │  │  • GIN    │  │                          │  │   Embedding│   │
+         │                     │              │  │  • HNSW   │  │                          │  └────────────┘   │
+         │                     │              │  └───────────┘  │                          └──────────────────┘
+         │                     │              └─────────────────┘
+         ▼                     ▼
+┌─────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│                                          packages/shared                                              │
+│                    (Types, Zod Schemas, Constants, Validation, Utilities)                           │
+│                    Single source of truth for: types, schemas, validation rules                     │
+└─────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
 ## Overview
 The system is a Turborepo monorepo with a Next.js frontend, Fastify API, BullMQ workers, PostgreSQL + pgvector, Redis, and local filesystem storage.
 
