@@ -137,10 +137,10 @@ pnpm --filter @document-intelligence/web dev
 
 ## Real Evaluation Caveats
 
-The evaluation report (`docs/evaluation-report.md`) reflects a **measured run with a valid Gemini API key** on the 3-case sample dataset (`scripts/eval-sample.json`):
+The evaluation report (`docs/evaluation-report.md`) reflects a **measured run with a valid Gemini API key** on the 5-case sample dataset (`scripts/eval-sample.json`):
 
-- **Overall field accuracy**: 9/12 (75.0%)
-- **Per-field**: `invoice_number` 2/3, `supplier_name` 2/3, `currency` 3/3, `total` 2/3
+- **Overall field accuracy**: 16/20 (80.0%)
+- **Per-field**: `invoice_number` 4/5, `supplier_name` 4/5, `currency` 5/5, `total` 3/5
 
 ### Important Caveats
 
