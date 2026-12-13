@@ -155,7 +155,7 @@ The evaluation report reflects a **measured run with a valid Gemini API key** on
 
 ## Documentation
 
-- `docs/architecture.md` — System architecture with Mermaid diagram
+- `docs/architecture.md` — System architecture with diagram
 - `docs/schema.sql` — Database schema (source of truth)
 - `docs/evaluation-report.md` — Measured evaluation results
 - `docs/ai-disclosure.md` — AI tool usage, auth note, setup overview, evaluation caveats
