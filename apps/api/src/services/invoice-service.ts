@@ -18,7 +18,7 @@ interface SaveInvoiceData {
   subtotal: number | null;
   tax: number | null;
   total: number | null;
-  currency: string;
+  currency: string | null;
   line_items: LineItem[];
   raw_llm_json: Record<string, unknown>;
   needs_review: boolean;

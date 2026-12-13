@@ -48,12 +48,9 @@ export async function buildApp(): Promise<fastify.FastifyInstance> {
     },
   });
 
-  // Static files for uploads
-  await app.register(staticFiles, {
-    root: join(__dirname, '..', '..', env.UPLOAD_DIR),
-    prefix: '/uploads/',
-    decorateReply: false,
-  });
+  // Static files for uploads - protected by auth (removed public access)
+  // Files are now served via authenticated route handlers
+  // If public access is needed for specific files, implement a signed URL or dedicated download endpoint
 
   // Swagger/OpenAPI documentation
   await app.register(swagger, {

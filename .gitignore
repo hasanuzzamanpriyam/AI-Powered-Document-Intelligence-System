@@ -58,8 +58,10 @@ scripts/samples/result-*.json
 scripts/samples/search-*.json
 apps/api/uploads/
 
-# Local sample/eval artifacts
-scripts/samples/
+# Local sample/eval artifacts (keep samples tracked)
+scripts/samples/upload-response*.json
+scripts/samples/result-*.json
+scripts/samples/search-*.json
 scripts/eval-run-output*.txt
 scripts/eval-run-output*.json
 

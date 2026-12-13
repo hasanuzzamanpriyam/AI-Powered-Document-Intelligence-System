@@ -8,7 +8,6 @@ import { auth } from '../lib/auth.js';
 const PUBLIC_PATHS = [
   '/api/health',
   '/docs',
-  '/uploads',
 ];
 
 function isPublicPath(path: string): boolean {

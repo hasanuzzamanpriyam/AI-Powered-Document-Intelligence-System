@@ -127,10 +127,16 @@ See `docs/ai-disclosure.md` for full details.
 
 - Image preprocessing uses **sharp** (no native `canvas` dependency for preprocessing).
 - Scanned PDF OCR renders PDF pages to PNG buffers using **pdfjs-dist + @napi-rs/canvas**, preprocesses with sharp, then runs Tesseract.js per page (no placeholder OCR).
+- **Page-level mixed PDF OCR**: Digital text extracted per page; OCR runs only on pages with little/no embedded text (threshold: 50 chars). Temporary rendered page files cleaned up after OCR.
 - `extracted_invoices.document_id` and `document_embeddings.document_id` have **UNIQUE** constraints so upserts using `ON CONFLICT (document_id)` work.
 - `docs/schema.sql` is kept in sync with `apps/api/src/db/schema.sql`.
 - Web hang fix: removed remote `next/font/google` dependency that caused compile hang on `ECONNRESET`; uses local font fallbacks.
 - MIME normalization by filename extension for supported files misreported as `application/octet-stream`/`text/plain`.
+- **Strict null handling in LLM extraction**: Missing `currency` returns `null` (not defaulted to "USD"); missing line-item `quantity`, `unit_price`, `amount` return `null` (not coerced to 0).
+- **Unified validation**: Worker uses shared `validateExtractedInvoice`/`validateCrossDocument` for full financial checks (sum line items vs subtotal, subtotal+tax vs total). Null-safe `supplier_name`/`customer_name` trim checks.
+- **Real progress sync**: BullMQ progress (10/30/50/70/90/100) also persisted to `processing_jobs.progress` in PostgreSQL.
+- **Auto-polling UI**: Document list and detail pages poll every 2-3s while status is `pending`/`processing`.
+- **Secure `/uploads/`**: Public static file serving removed; file access requires authentication (session cookie). Implement signed URLs or dedicated download endpoints for public sharing if needed.
 
 ## Evaluation
 

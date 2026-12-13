@@ -37,6 +37,31 @@ export default function HomePage() {
     }
   }
 
+  // Auto-poll for documents that are still processing
+  useEffect(() => {
+    let interval: NodeJS.Timeout;
+    const checkPending = async () => {
+      const pendingDocs = docs.filter(d => d.status === "pending" || d.status === "processing");
+      if (pendingDocs.length === 0) return;
+      try {
+        const res = await apiFetch<{ success: boolean; data: { items: Doc[] } }>("/documents?page=1&page_size=50");
+        const newDocs = res.data?.items || [];
+        // Only update if there are changes to avoid unnecessary re-renders
+        const hasChanges = newDocs.some((newDoc: Doc) => {
+          const oldDoc = docs.find(d => d.id === newDoc.id);
+          return !oldDoc || oldDoc.status !== newDoc.status;
+        });
+        if (hasChanges) {
+          setDocs(newDocs);
+        }
+      } catch {
+        // Ignore polling errors
+      }
+    };
+    interval = setInterval(checkPending, 3000);
+    return () => clearInterval(interval);
+  }, [docs]);
+
   useEffect(() => { load(); }, []);
 
   async function onUpload(e: React.FormEvent) {

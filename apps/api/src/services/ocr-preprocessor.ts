@@ -27,6 +27,8 @@ export interface PreprocessOptions {
   resize?: { width?: number; height?: number };
   /** Apply denoising (default: false) */
   denoise?: boolean;
+  /** Specific page numbers to render (1-based). If not provided, all pages are rendered. */
+  pageNumbers?: number[];
 }
 
 export interface PreprocessResult {
@@ -58,7 +60,7 @@ export async function preprocessImage(
   }
 
   // Set default options
-  const opts: Required<PreprocessOptions> = {
+  const opts = {
     dpi: options.dpi ?? 300,
     grayscale: options.grayscale ?? true,
     contrast: options.contrast ?? 1.0,
@@ -126,12 +128,13 @@ export async function preprocessPDFForOCR(
     throw new Error(`File not found: ${inputPath}`);
   }
 
-  const opts: Required<PreprocessOptions> = {
+  const opts = {
     dpi: options.dpi ?? 300,
     grayscale: options.grayscale ?? true,
     contrast: options.contrast ?? 1.0,
     resize: options.resize ?? {},
     denoise: options.denoise ?? false,
+    pageNumbers: options.pageNumbers,
   };
 
   const baseName = path.basename(inputPath, path.extname(inputPath));
@@ -152,7 +155,12 @@ export async function preprocessPDFForOCR(
   const scale = opts.dpi / 72;
   const processedPaths: string[] = [];
 
-  for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
+  // Determine which pages to process
+  const pagesToProcess = opts.pageNumbers && opts.pageNumbers.length > 0
+    ? opts.pageNumbers.filter(n => n >= 1 && n <= pdfDoc.numPages)
+    : Array.from({ length: pdfDoc.numPages }, (_, i) => i + 1);
+
+  for (const pageNum of pagesToProcess) {
     const page = await pdfDoc.getPage(pageNum);
     const viewport = page.getViewport({ scale });
     const width = Math.ceil(viewport.width);

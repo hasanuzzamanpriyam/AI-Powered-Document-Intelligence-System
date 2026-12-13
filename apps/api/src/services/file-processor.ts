@@ -10,6 +10,9 @@ import { processSpreadsheet, spreadsheetToText, SpreadsheetResult, SpreadsheetSh
 import { preprocessPDFForOCR } from "./ocr-preprocessor.js";
 import { SUPPORTED_MIME_TYPES, FILE_TYPE_CATEGORIES, SupportedMimeType } from "@document-intelligence/shared";
 
+// Minimum text length to consider a page as having extractable text (avoid OCR on pages with meaningful text)
+const MIN_TEXT_LENGTH_FOR_DIGITAL = 50;
+
 export interface FilePage {
   pageNumber: number;
   text: string;
@@ -88,42 +91,61 @@ export async function processFile(filePath: string, mimeType: string): Promise<F
     case "pdf": {
       const pdfResult: PDFProcessResult = await processPDF(filePath);
 
-      // If digital PDF has extractable text, use it directly.
-      if (pdfResult.hasText) {
-        const pages: FilePage[] = pdfResult.pages.map((page: PDFPage) => ({
+      // Page-level mixed processing: use digital text where available, OCR only pages with little/no text
+      const pagesToOcr: number[] = [];
+      const pages: FilePage[] = pdfResult.pages.map((page: PDFPage) => {
+        const hasMeaningfulText = page.text.trim().length >= MIN_TEXT_LENGTH_FOR_DIGITAL;
+        if (!hasMeaningfulText) {
+          pagesToOcr.push(page.pageNumber);
+        }
+        return {
           pageNumber: page.pageNumber,
           text: page.text,
-        }));
-
-        const fullText = pdfResult.pages.map((page: PDFPage) => page.text).join("\n\n").trim();
-
-        return {
-          pages,
-          pageCount: pdfResult.totalPages,
-          sheetCount: 0,
-          fullText,
-          mimeType: mimeType as SupportedMimeType,
         };
-      }
-
-      // Scanned/image-only PDF: render each page to PNG buffer/image, preprocess with sharp, then OCR.
-      const renderedPagePaths = await preprocessPDFForOCR(filePath, {
-        dpi: 300,
-        grayscale: true,
-        contrast: 1.2,
-        denoise: true,
       });
 
-      const pages: FilePage[] = [];
-      for (let i = 0; i < renderedPagePaths.length; i++) {
-        const ocr = await processImage(renderedPagePaths[i]!, { grayscale: false, contrast: 1.0, denoise: false });
-        pages.push({ pageNumber: i + 1, text: ocr.text || "" });
+      // If there are pages needing OCR, render only those pages
+      if (pagesToOcr.length > 0) {
+        const renderedPagePaths = await preprocessPDFForOCR(filePath, {
+          dpi: 300,
+          grayscale: true,
+          contrast: 1.2,
+          denoise: true,
+          // Only render pages that need OCR
+          pageNumbers: pagesToOcr,
+        });
+
+        // Replace text for OCR'd pages
+        for (let i = 0; i < renderedPagePaths.length; i++) {
+          const pageNum = pagesToOcr[i];
+          const ocr = await processImage(renderedPagePaths[i]!, { grayscale: false, contrast: 1.0, denoise: false });
+          const pageIndex = pages.findIndex(p => p.pageNumber === pageNum);
+          if (pageIndex >= 0) {
+            pages[pageIndex].text = ocr.text || "";
+          }
+        }
+
+        // Clean up temporary rendered page files
+        for (const renderedPath of renderedPagePaths) {
+          try {
+            await fs.unlink(renderedPath);
+          } catch {
+            // Ignore cleanup errors
+          }
+        }
+        // Clean up the output directory
+        try {
+          const outputDir = path.dirname(renderedPagePaths[0]!);
+          await fs.rmdir(outputDir);
+        } catch {
+          // Ignore cleanup errors
+        }
       }
 
       const fullText = pages.map((p) => p.text).join("\n\n").trim();
       return {
         pages,
-        pageCount: pages.length || pdfResult.totalPages,
+        pageCount: pdfResult.totalPages,
         sheetCount: 0,
         fullText,
         mimeType: mimeType as SupportedMimeType,

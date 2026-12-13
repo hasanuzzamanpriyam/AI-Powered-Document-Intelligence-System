@@ -1,0 +1,3 @@
+Invoice Number,Invoice Date,Due Date,Supplier Name,Supplier Tax ID,Customer Name,Customer Tax ID,Currency,Subtotal,Tax,Total,Line Description,Quantity,Unit Price,Line Amount
+INV-1001,2026-01-15,2026-02-15,Acme Supplies LLC,TAX-ACME-001,Contoso Retail Inc,TAX-CONTOSO-009,USD,100.00,8.00,108.00,Office chairs,2,40.0,80.0
+INV-1001,2026-01-15,2026-02-15,Acme Supplies LLC,TAX-ACME-001,Contoso Retail Inc,TAX-CONTOSO-009,USD,100.00,8.00,108.00,Desk lamp,1,20.0,20.0

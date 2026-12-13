@@ -27,6 +27,31 @@ export default function DocumentDetailPage() {
     } finally { setLoading(false); }
   }
 
+  // Auto-poll while document is pending or processing
+  useEffect(() => {
+    if (!id) return;
+    let interval: NodeJS.Timeout;
+    const checkStatus = async () => {
+      try {
+        const res = await apiFetch<any>(`/documents/${id}/status`);
+        const status = res.data?.status;
+        if (status === "pending" || status === "processing") {
+          // Still processing, will poll again
+          return;
+        }
+        // Status is completed/needs_review/failed - reload full data
+        await load();
+      } catch {
+        // Ignore polling errors
+      }
+    };
+    // Initial check
+    checkStatus();
+    // Poll every 2 seconds
+    interval = setInterval(checkStatus, 2000);
+    return () => clearInterval(interval);
+  }, [id]);
+
   useEffect(() => { load(); }, [id]);
 
   async function reprocess() {

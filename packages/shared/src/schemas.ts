@@ -93,9 +93,9 @@ export const documentPageOrSheetSchema = z.object({
 
 export const lineItemSchema = z.object({
   description: z.string().min(1),
-  quantity: z.number().positive(),
-  unit_price: z.number().nonnegative(),
-  amount: z.number().nonnegative(),
+  quantity: z.number().positive().nullable(),
+  unit_price: z.number().nonnegative().nullable(),
+  amount: z.number().nonnegative().nullable(),
 });
 
 export const extractedInvoiceSchema = z.object({

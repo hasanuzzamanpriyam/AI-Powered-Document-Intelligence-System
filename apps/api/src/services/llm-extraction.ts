@@ -42,7 +42,7 @@ function heuristicExtract(fullText: string): {
   subtotal: number | null;
   tax: number | null;
   total: number | null;
-  currency: string;
+  currency: string | null;
   line_items: LineItem[];
   raw_llm_json: Record<string, unknown>;
   needs_review: boolean;
@@ -56,7 +56,7 @@ function heuristicExtract(fullText: string): {
   const customer_name = pick(text, [/customer(?:\s*name)?\s*[:\-]?\s*([^\n,]+)/i, /bill\s*to\s*[:\-]?\s*([^\n]+)/i, /to\s*[:\-]?\s*([^\n]+)/i]);
   const supplier_tax_id = pick(text, [/supplier\s*tax\s*id\s*[:\-]?\s*([A-Z0-9-]+)/i, /tax\s*id\s*[:\-]?\s*([A-Z0-9-]+)/i]);
   const customer_tax_id = pick(text, [/customer\s*tax\s*id\s*[:\-]?\s*([A-Z0-9-]+)/i]);
-  const currency = pick(text, [/\bcurrency\s*[:\-]?\s*([A-Z]{3})\b/i]) || "USD";
+  const currency = pick(text, [/\bcurrency\s*[:\-]?\s*([A-Z]{3})\b/i]);
   const subtotal = parseAmount(pick(text, [/\bsubtotal\s*[:\-]?\s*([0-9,]+(?:\.[0-9]{2})?)/i]));
   const tax = parseAmount(pick(text, [/\btax\s*[:\-]?\s*([0-9,]+(?:\.[0-9]{2})?)/i]));
   const total = parseAmount(pick(text, [/\btotal\s*[:\-]?\s*([0-9,]+(?:\.[0-9]{2})?)/i]));
@@ -201,7 +201,8 @@ CRITICAL RULES:
 4. Confidence score should reflect how certain you are (0.0 to 1.0)
 5. All monetary values as numbers (not strings)
 6. Dates in YYYY-MM-DD format
-7. Currency as 3-letter ISO code (USD, EUR, etc.)
+7. Currency as 3-letter ISO code (USD, EUR, etc.) or null if not found
+8. Line item quantity, unit_price, and amount can be null if not clearly identifiable
 
 ${FEW_SHOT_EXAMPLES}
 
@@ -223,8 +224,8 @@ Return JSON with these exact fields:
   "subtotal": number | null,
   "tax": number | null,
   "total": number | null,
-  "currency": string (3-letter code, default "USD"),
-  "line_items": [{"description": string, "quantity": number, "unit_price": number, "amount": number}],
+  "currency": string | null (3-letter code or null),
+  "line_items": [{"description": string, "quantity": number | null, "unit_price": number | null, "amount": number | null}],
   "confidence_score": number (0.0 to 1.0)
 }`;
 }
@@ -310,7 +311,7 @@ export async function extractInvoiceData(
   subtotal: number | null;
   tax: number | null;
   total: number | null;
-  currency: string;
+  currency: string | null;
   line_items: LineItem[];
   raw_llm_json: Record<string, unknown>;
   needs_review: boolean;
@@ -344,13 +345,13 @@ export async function extractInvoiceData(
       subtotal: typeof parsed.subtotal === "number" ? parsed.subtotal : null,
       tax: typeof parsed.tax === "number" ? parsed.tax : null,
       total: typeof parsed.total === "number" ? parsed.total : null,
-      currency: parsed.currency || "USD",
+      currency: parsed.currency || null,
       line_items: Array.isArray(parsed.line_items) 
         ? parsed.line_items.map((item: any) => ({
             description: item.description || "",
-            quantity: typeof item.quantity === "number" ? item.quantity : 0,
-            unit_price: typeof item.unit_price === "number" ? item.unit_price : 0,
-            amount: typeof item.amount === "number" ? item.amount : 0,
+            quantity: typeof item.quantity === "number" ? item.quantity : null,
+            unit_price: typeof item.unit_price === "number" ? item.unit_price : null,
+            amount: typeof item.amount === "number" ? item.amount : null,
           }))
         : [],
       raw_llm_json: parsed,

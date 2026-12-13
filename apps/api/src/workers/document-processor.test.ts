@@ -64,11 +64,13 @@ describe("document-processor worker", () => {
     confidence_score: 0.95,
   };
 
+  const mockSavedInvoice = { id: "inv-123", ...mockExtractedInvoice, document_id: mockJobData.documentId, created_at: new Date(), updated_at: new Date() };
+
   beforeEach(() => {
     vi.clearAllMocks();
     (processFile as ReturnType<typeof vi.fn>).mockResolvedValue(mockFileResult);
     (extractInvoiceData as ReturnType<typeof vi.fn>).mockResolvedValue(mockExtractedInvoice);
-    (saveExtractedInvoice as ReturnType<typeof vi.fn>).mockResolvedValue({ id: "inv-123", ...mockExtractedInvoice, document_id: mockJobData.documentId, created_at: new Date(), updated_at: new Date() });
+    (saveExtractedInvoice as ReturnType<typeof vi.fn>).mockResolvedValue(mockSavedInvoice);
     (getExtractedInvoice as ReturnType<typeof vi.fn>).mockResolvedValue(null);
     (getAllExtractedInvoices as ReturnType<typeof vi.fn>).mockResolvedValue([]);
     (saveValidationIssues as ReturnType<typeof vi.fn>).mockResolvedValue([]);
@@ -123,39 +125,65 @@ describe("document-processor worker", () => {
     expect(updateDocumentStatus).toHaveBeenCalledWith(mockJobData.documentId, "failed", expect.any(Object));
   });
 
-  it("should handle validation issues", async () => {
-    (extractInvoiceData as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+  it("should handle validation issues (missing required field)", async () => {
+    const extractedWithMissingField = {
       ...mockExtractedInvoice,
       invoice_number: null,
       confidence_score: 0.6,
       needs_review: true,
+    };
+    (extractInvoiceData as ReturnType<typeof vi.fn>).mockResolvedValueOnce(extractedWithMissingField);
+    // Mock saved invoice with the missing field
+    (saveExtractedInvoice as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ 
+      id: "inv-123", 
+      ...extractedWithMissingField, 
+      document_id: mockJobData.documentId, 
+      created_at: new Date(), 
+      updated_at: new Date() 
     });
 
     const result = await processDocumentJob(mockJob);
 
+    // Shared validation will generate MISSING_REQUIRED_FIELD error
     expect(saveValidationIssues).toHaveBeenCalled();
     expect(result).toEqual({ success: true, documentId: mockJobData.documentId, needsReview: true });
   });
 
-  it("should handle cross-document validation", async () => {
+  it("should handle cross-document validation (duplicate invoice number)", async () => {
     const existingInvoice = {
-      ...mockExtractedInvoice,
       id: "inv-456",
       document_id: "doc-456",
-      invoice_number: "INV-001", // Duplicate invoice number
-      vendor_name: "Test Supplier",
-      total_amount: 120.00,
+      invoice_number: "INV-001",
+      supplier_name: "Test Supplier",
+      customer_name: "Test Customer",
+      total: 120.00,
+      currency: "USD",
+      line_items: [],
+      raw_llm_json: {},
+      needs_review: false,
+      confidence_score: 0.95,
+      invoice_date: new Date("2024-01-15"),
+      due_date: new Date("2024-02-15"),
+      supplier_address: null,
+      supplier_tax_id: null,
+      customer_address: null,
+      customer_tax_id: null,
+      subtotal: 100.00,
+      tax: 20.00,
+      created_at: new Date(),
+      updated_at: new Date(),
     };
     (getAllExtractedInvoices as ReturnType<typeof vi.fn>).mockResolvedValueOnce([existingInvoice]);
 
     await processDocumentJob(mockJob);
 
     expect(getAllExtractedInvoices).toHaveBeenCalled();
+    // Shared validation uses DUPLICATE_INVOICE rule code with warning severity
     expect(saveValidationIssues).toHaveBeenCalledWith(
       mockJobData.documentId,
       expect.arrayContaining([
         expect.objectContaining({
-          rule_code: "DUPLICATE_INVOICE_NUMBER",
+          rule_code: "DUPLICATE_INVOICE",
         }),
       ]),
       expect.any(String)

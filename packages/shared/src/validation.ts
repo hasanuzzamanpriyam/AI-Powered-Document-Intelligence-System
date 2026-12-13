@@ -144,7 +144,7 @@ export function validateExtractedInvoice(
   } else {
     for (let i = 0; i < invoice.line_items.length; i++) {
       const item = invoice.line_items[i];
-      if (item.quantity <= 0) {
+      if (item.quantity !== null && item.quantity <= 0) {
         issues.push(
           createIssue(
             docId,
@@ -155,7 +155,7 @@ export function validateExtractedInvoice(
           )
         );
       }
-      if (item.unit_price < 0) {
+      if (item.unit_price !== null && item.unit_price < 0) {
         issues.push(
           createIssue(
             docId,
@@ -166,7 +166,7 @@ export function validateExtractedInvoice(
           )
         );
       }
-      if (item.amount < 0) {
+      if (item.amount !== null && item.amount < 0) {
         issues.push(
           createIssue(
             docId,
@@ -177,18 +177,20 @@ export function validateExtractedInvoice(
           )
         );
       }
-      // Check line item amount consistency
-      const expectedAmount = item.quantity * item.unit_price;
-      if (Math.abs(item.amount - expectedAmount) > Math.abs(expectedAmount * FINANCIAL_TOLERANCE)) {
-        issues.push(
-          createIssue(
-            docId,
-            VALIDATION_RULES.FINANCIAL_INCONSISTENCY,
-            "warning",
-            `Line item ${i + 1}: amount (${item.amount}) doesn't match quantity × unit_price (${expectedAmount})`,
-            `line_items[${i}].amount`
-          )
-        );
+      // Check line item amount consistency (only if all values present)
+      if (item.quantity !== null && item.unit_price !== null && item.amount !== null) {
+        const expectedAmount = item.quantity * item.unit_price;
+        if (Math.abs(item.amount - expectedAmount) > Math.abs(expectedAmount * FINANCIAL_TOLERANCE)) {
+          issues.push(
+            createIssue(
+              docId,
+              VALIDATION_RULES.FINANCIAL_INCONSISTENCY,
+              "warning",
+              `Line item ${i + 1}: amount (${item.amount}) doesn't match quantity × unit_price (${expectedAmount})`,
+              `line_items[${i}].amount`
+            )
+          );
+        }
       }
     }
   }
@@ -226,10 +228,13 @@ export function validateExtractedInvoice(
     );
   }
 
-  // Check supplier and customer are not the same
+  // Check supplier and customer are not the same (null-safe)
+  const supplierName = invoice.supplier_name?.trim().toLowerCase() ?? "";
+  const customerName = invoice.customer_name?.trim().toLowerCase() ?? "";
   if (
-    invoice.supplier_name.trim().toLowerCase() ===
-    invoice.customer_name.trim().toLowerCase()
+    supplierName &&
+    customerName &&
+    supplierName === customerName
   ) {
     issues.push(
       createIssue(
@@ -383,8 +388,14 @@ function calculateFinancialConsistencyInternal(
 } {
   const discrepancies: string[] = [];
 
+  // Calculate subtotal only from line items with both quantity and unit_price present
   const calculatedSubtotal = lineItems.reduce(
-    (sum, item) => sum + item.quantity * item.unit_price,
+    (sum, item) => {
+      if (item.quantity !== null && item.unit_price !== null) {
+        return sum + item.quantity * item.unit_price;
+      }
+      return sum;
+    },
     0
   );
 

@@ -25,5 +25,23 @@
       "currency": "USD",
       "total": 660
     }
+  },
+  {
+    "file": "./samples/invoice_contoso.xlsx",
+    "expected": {
+      "invoice_number": "INV-4004",
+      "supplier_name": "Contoso Ltd",
+      "currency": "USD",
+      "total": 450
+    }
+  },
+  {
+    "file": "./samples/invoice_duplicate.pdf",
+    "expected": {
+      "invoice_number": "INV-3003",
+      "supplier_name": "Globex Components",
+      "currency": "USD",
+      "total": 187
+    }
   }
 ]

@@ -44,9 +44,9 @@ export interface DocumentPageOrSheet {
 
 export interface LineItem {
   description: string;
-  quantity: number;
-  unit_price: number;
-  amount: number;
+  quantity: number | null;
+  unit_price: number | null;
+  amount: number | null;
 }
 
 export interface ExtractedInvoice {
