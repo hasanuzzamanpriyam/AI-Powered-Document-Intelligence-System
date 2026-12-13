@@ -37,12 +37,13 @@ export default function HomePage() {
     }
   }
 
-  // Auto-poll for documents that are still processing
+  // Auto-poll for documents that are still processing.
+  // Only poll while at least one doc is pending/processing; stop entirely once none remain.
   useEffect(() => {
+    const pendingDocs = docs.filter(d => d.status === "pending" || d.status === "processing");
+    if (pendingDocs.length === 0) return;
     let interval: NodeJS.Timeout;
     const checkPending = async () => {
-      const pendingDocs = docs.filter(d => d.status === "pending" || d.status === "processing");
-      if (pendingDocs.length === 0) return;
       try {
         const res = await apiFetch<{ success: boolean; data: { items: Doc[] } }>("/documents?page=1&page_size=50");
         const newDocs = res.data?.items || [];

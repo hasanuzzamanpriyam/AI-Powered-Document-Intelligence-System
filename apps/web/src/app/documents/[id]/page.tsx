@@ -16,31 +16,47 @@ export default function DocumentDetailPage() {
   const [newValue, setNewValue] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
 
+  async function fetchResult() {
+    if (!id) return;
+    const res = await apiFetch<any>(`/documents/${id}/result`);
+    setData(res.data);
+  }
+
   async function load() {
     if (!id) return;
     setLoading(true); setError(null);
     try {
-      const res = await apiFetch<any>(`/documents/${id}/result`);
-      setData(res.data);
+      await fetchResult();
     } catch (e: any) {
       setError(e.message || "Failed to load document");
     } finally { setLoading(false); }
   }
 
-  // Auto-poll while document is pending or processing
+  // Auto-poll while document is pending or processing.
+  // Stop polling entirely once status is completed/needs_review/failed.
+  // During background ticks, never toggle setLoading; only fetch when status actually changed.
   useEffect(() => {
     if (!id) return;
     let interval: NodeJS.Timeout;
+    let lastStatus: string | null = null;
     const checkStatus = async () => {
       try {
         const res = await apiFetch<any>(`/documents/${id}/status`);
         const status = res.data?.status;
-        if (status === "pending" || status === "processing") {
-          // Still processing, will poll again
+        // Stop polling once processing finishes.
+        if (status !== "pending" && status !== "processing") {
+          clearInterval(interval);
+          // Only reload if status actually changed since we started tracking.
+          if (lastStatus !== null && lastStatus !== status) {
+            await fetchResult();
+          }
           return;
         }
-        // Status is completed/needs_review/failed - reload full data
-        await load();
+        // Still processing - only reload if status actually changed.
+        if (lastStatus !== null && lastStatus !== status) {
+          await fetchResult();
+        }
+        lastStatus = status;
       } catch {
         // Ignore polling errors
       }
