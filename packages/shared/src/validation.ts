@@ -403,13 +403,18 @@ function calculateFinancialConsistencyInternal(
   if (subtotal === null) {
     discrepancies.push("Subtotal is missing");
   } else {
-    const subtotalDiff = Math.abs(calculatedSubtotal - subtotal);
-    const subtotalMatches = subtotalDiff <= Math.abs(subtotal * tolerance);
+    const subtotalNum = Number(subtotal);
+    if (Number.isNaN(subtotalNum)) {
+      discrepancies.push("Subtotal is not a valid number");
+    } else {
+      const subtotalDiff = Math.abs(calculatedSubtotal - subtotalNum);
+      const subtotalMatches = subtotalDiff <= Math.abs(subtotalNum * tolerance);
 
-    if (!subtotalMatches) {
-      discrepancies.push(
-        `Subtotal mismatch: calculated ${calculatedSubtotal.toFixed(2)}, declared ${subtotal.toFixed(2)}`
-      );
+      if (!subtotalMatches) {
+        discrepancies.push(
+          `Subtotal mismatch: calculated ${calculatedSubtotal.toFixed(2)}, declared ${subtotalNum.toFixed(2)}`
+        );
+      }
     }
   }
 
@@ -417,15 +422,20 @@ function calculateFinancialConsistencyInternal(
   if (total === null) {
     discrepancies.push("Total is missing");
   } else {
-    const taxValue = tax !== null ? tax : 0;
-    const calculatedTotal = calculatedSubtotal + taxValue;
-    const totalDiff = Math.abs(calculatedTotal - total);
-    const totalMatches = totalDiff <= Math.abs(total * tolerance);
+    const totalNum = Number(total);
+    const taxNum = tax !== null ? Number(tax) : 0;
+    if (Number.isNaN(totalNum) || (tax !== null && Number.isNaN(taxNum))) {
+      discrepancies.push("Total is not a valid number");
+    } else {
+      const calculatedTotal = calculatedSubtotal + taxNum;
+      const totalDiff = Math.abs(calculatedTotal - totalNum);
+      const totalMatches = totalDiff <= Math.abs(totalNum * tolerance);
 
-    if (!totalMatches) {
-      discrepancies.push(
-        `Total mismatch: calculated ${calculatedTotal.toFixed(2)}, declared ${total.toFixed(2)}`
-      );
+      if (!totalMatches) {
+        discrepancies.push(
+          `Total mismatch: calculated ${calculatedTotal.toFixed(2)}, declared ${totalNum.toFixed(2)}`
+        );
+      }
     }
   }
 

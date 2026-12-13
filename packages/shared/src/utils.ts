@@ -113,7 +113,7 @@ export function calculateFinancialConsistency(
 
   if (!subtotalMatches) {
     discrepancies.push(
-      `Subtotal mismatch: calculated ${calculatedSubtotal.toFixed(2)}, declared ${subtotal.toFixed(2)}`
+      `Subtotal mismatch: calculated ${calculatedSubtotal.toFixed(2)}, declared ${Number(subtotal).toFixed(2)}`
     );
   }
 
@@ -124,7 +124,7 @@ export function calculateFinancialConsistency(
 
   if (!totalMatches) {
     discrepancies.push(
-      `Total mismatch: calculated ${calculatedTotal.toFixed(2)}, declared ${total.toFixed(2)}`
+      `Total mismatch: calculated ${calculatedTotal.toFixed(2)}, declared ${Number(total).toFixed(2)}`
     );
   }
 
