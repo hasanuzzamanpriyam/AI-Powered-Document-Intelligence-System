@@ -44,11 +44,14 @@ export async function processImage(
     throw new Error(`File not found: ${filePath}`);
   }
 
-  // Preprocess image for better OCR results
+  // Preprocess image for better OCR results.
+  // Note: denoise is disabled by default because the median filter can blur
+  // document text and produce garbled/low-confidence OCR. Grayscale + modest
+  // contrast already improve OCR without damaging the text.
   const processedPath = await preprocessImage(filePath, {
     grayscale: true,
     contrast: 1.2,
-    denoise: true,
+    denoise: false,
     ...preprocessOptions,
   });
 
