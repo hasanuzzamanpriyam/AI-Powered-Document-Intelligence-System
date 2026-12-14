@@ -110,7 +110,7 @@ export async function processFile(filePath: string, mimeType: string): Promise<F
           dpi: 300,
           grayscale: true,
           contrast: 1.2,
-          denoise: true,
+          denoise: false,
           // Only render pages that need OCR
           pageNumbers: pagesToOcr,
         });

@@ -186,7 +186,7 @@ CREATE TABLE extracted_invoices (
   customer_name VARCHAR(255),
   customer_address TEXT,
   customer_tax_id VARCHAR(100),
-  currency CHAR(3) DEFAULT 'USD',
+  currency CHAR(3) DEFAULT NULL,
   subtotal NUMERIC(15, 2),
   tax_amount NUMERIC(15, 2),
   total_amount NUMERIC(15, 2),
