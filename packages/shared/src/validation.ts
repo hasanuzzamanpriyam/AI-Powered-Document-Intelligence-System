@@ -77,6 +77,33 @@ function createIssue(
 }
 
 /**
+ * Normalize field-name variations so validation works regardless of whether
+ * the invoice object uses the API-facing names (supplier_name, total, tax)
+ * or the raw DB column names (vendor_name, total_amount, tax_amount) that
+ * are returned by `saveExtractedInvoice`'s `RETURNING *`.
+ */
+function normalizeInvoice(
+  invoice: ExtractedInvoice & {
+    vendor_name?: string | null;
+    total_amount?: number | null;
+    tax_amount?: number | null;
+  },
+): ExtractedInvoice {
+  return {
+    ...invoice,
+    supplier_name: invoice.supplier_name ?? invoice.vendor_name ?? null,
+    customer_name: invoice.customer_name ?? null,
+    invoice_number: invoice.invoice_number ?? null,
+    invoice_date: invoice.invoice_date ?? null,
+    currency: invoice.currency ?? null,
+    subtotal: invoice.subtotal ?? null,
+    tax: invoice.tax ?? invoice.tax_amount ?? null,
+    total: invoice.total ?? invoice.total_amount ?? null,
+    line_items: invoice.line_items ?? [],
+  };
+}
+
+/**
  * Validate an extracted invoice
  */
 export function validateExtractedInvoice(
@@ -84,11 +111,13 @@ export function validateExtractedInvoice(
   existingInvoices: ExtractedInvoice[] = []
 ): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
-  const docId = invoice.document_id;
+  // Normalize field names so DB column aliases (vendor_name, total_amount, ...) are handled.
+  const norm = normalizeInvoice(invoice as any);
+  const docId = norm.document_id;
 
   // Check required fields
   for (const field of REQUIRED_INVOICE_FIELDS) {
-    const value = invoice[field as keyof ExtractedInvoice];
+    const value = norm[field as keyof ExtractedInvoice];
     if (value === null || value === undefined || value === "") {
       issues.push(
         createIssue(
@@ -103,9 +132,9 @@ export function validateExtractedInvoice(
   }
 
   // Validate numeric fields (only if present)
-  if ((invoice.subtotal !== null && invoice.subtotal < 0) ||
-      (invoice.tax !== null && invoice.tax < 0) ||
-      (invoice.total !== null && invoice.total < 0)) {
+  if ((norm.subtotal !== null && norm.subtotal < 0) ||
+      (norm.tax !== null && norm.tax < 0) ||
+      (norm.total !== null && norm.total < 0)) {
     issues.push(
       createIssue(
         docId,
@@ -118,20 +147,20 @@ export function validateExtractedInvoice(
   }
 
   // Validate currency
-  if (!VALID_CURRENCIES.includes(invoice.currency as (typeof VALID_CURRENCIES)[number])) {
+  if (!VALID_CURRENCIES.includes(norm.currency as (typeof VALID_CURRENCIES)[number])) {
     issues.push(
       createIssue(
         docId,
         VALIDATION_RULES.INVALID_CURRENCY,
         "warning",
-        `Currency '${invoice.currency}' is not in the standard list`,
+        `Currency '${norm.currency}' is not in the standard list`,
         "currency"
       )
     );
   }
 
   // Validate line items
-  if (!invoice.line_items || invoice.line_items.length === 0) {
+  if (!norm.line_items || norm.line_items.length === 0) {
     issues.push(
       createIssue(
         docId,
@@ -142,8 +171,8 @@ export function validateExtractedInvoice(
       )
     );
   } else {
-    for (let i = 0; i < invoice.line_items.length; i++) {
-      const item = invoice.line_items[i];
+    for (let i = 0; i < norm.line_items.length; i++) {
+      const item = norm.line_items[i];
       if (item.quantity !== null && item.quantity <= 0) {
         issues.push(
           createIssue(
@@ -197,10 +226,10 @@ export function validateExtractedInvoice(
 
   // Financial consistency check
   const { subtotalMatches, totalMatches, discrepancies } = calculateFinancialConsistencyInternal(
-    invoice.line_items,
-    invoice.subtotal ?? null,
-    invoice.tax,
-    invoice.total ?? null
+    norm.line_items,
+    norm.subtotal ?? null,
+    norm.tax,
+    norm.total ?? null
   );
 
   if (!subtotalMatches || !totalMatches) {
@@ -216,7 +245,7 @@ export function validateExtractedInvoice(
   }
 
   // Check total >= subtotal (only if both present)
-  if (invoice.total !== null && invoice.subtotal !== null && invoice.total < invoice.subtotal) {
+  if (norm.total !== null && norm.subtotal !== null && norm.total < norm.subtotal) {
     issues.push(
       createIssue(
         docId,
@@ -229,8 +258,8 @@ export function validateExtractedInvoice(
   }
 
   // Check supplier and customer are not the same (null-safe)
-  const supplierName = invoice.supplier_name?.trim().toLowerCase() ?? "";
-  const customerName = invoice.customer_name?.trim().toLowerCase() ?? "";
+  const supplierName = norm.supplier_name?.trim().toLowerCase() ?? "";
+  const customerName = norm.customer_name?.trim().toLowerCase() ?? "";
   if (
     supplierName &&
     customerName &&
@@ -249,7 +278,7 @@ export function validateExtractedInvoice(
 
   // Check invoice date is not in future
   const now = new Date();
-  if (invoice.invoice_date > now) {
+  if (norm.invoice_date > now) {
     issues.push(
       createIssue(
         docId,
@@ -264,7 +293,7 @@ export function validateExtractedInvoice(
   // Check invoice date is not too old
   const maxAgeDate = new Date();
   maxAgeDate.setFullYear(maxAgeDate.getFullYear() - MAX_INVOICE_AGE_YEARS);
-  if (invoice.invoice_date < maxAgeDate) {
+  if (norm.invoice_date < maxAgeDate) {
     issues.push(
       createIssue(
         docId,
@@ -279,9 +308,9 @@ export function validateExtractedInvoice(
   // Check for duplicate invoice numbers
   const duplicates = existingInvoices.filter(
     (existing) =>
-      existing.invoice_number === invoice.invoice_number &&
-      existing.supplier_name === invoice.supplier_name &&
-      existing.id !== invoice.id
+      existing.invoice_number === norm.invoice_number &&
+      existing.supplier_name === norm.supplier_name &&
+      existing.id !== norm.id
   );
   if (duplicates.length > 0) {
     issues.push(
@@ -289,7 +318,7 @@ export function validateExtractedInvoice(
         docId,
         VALIDATION_RULES.DUPLICATE_INVOICE,
         "warning",
-        `Duplicate invoice number '${invoice.invoice_number}' for supplier '${invoice.supplier_name}' found in ${duplicates.length} other document(s)`,
+        `Duplicate invoice number '${norm.invoice_number}' for supplier '${norm.supplier_name}' found in ${duplicates.length} other document(s)`,
         "invoice_number"
       )
     );
@@ -306,26 +335,29 @@ export function validateCrossDocument(
   otherInvoices: ExtractedInvoice[] = []
 ): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
-  const docId = invoice.document_id;
+  // Normalize field names so DB column aliases (vendor_name, total_amount, ...) are handled.
+  const norm = normalizeInvoice(invoice as any);
+  const docId = norm.document_id;
 
   for (const other of otherInvoices) {
+    const otherNorm = normalizeInvoice(other as any);
     // Check for total amount mismatch for same supplier/customer (only if both totals present)
     if (
-      other.supplier_name === invoice.supplier_name &&
-      other.customer_name === invoice.customer_name &&
-      other.invoice_number !== invoice.invoice_number &&
-      other.total !== null &&
-      invoice.total !== null
+      otherNorm.supplier_name === norm.supplier_name &&
+      otherNorm.customer_name === norm.customer_name &&
+      otherNorm.invoice_number !== norm.invoice_number &&
+      otherNorm.total !== null &&
+      norm.total !== null
     ) {
-      const totalDiff = Math.abs(other.total - invoice.total);
-      const tolerance = Math.abs(invoice.total * FINANCIAL_TOLERANCE);
+      const totalDiff = Math.abs(otherNorm.total - norm.total);
+      const tolerance = Math.abs(norm.total * FINANCIAL_TOLERANCE);
       if (totalDiff > tolerance) {
         issues.push(
           createIssue(
             docId,
             VALIDATION_RULES.CROSS_DOC_MISMATCH,
             "warning",
-            `Total amount differs from invoice ${other.invoice_number} (${other.supplier_name} → ${other.customer_name}): ${other.total} vs ${invoice.total}`,
+            `Total amount differs from invoice ${otherNorm.invoice_number} (${otherNorm.supplier_name} → ${otherNorm.customer_name}): ${otherNorm.total} vs ${norm.total}`,
             "total"
           )
         );
@@ -334,17 +366,17 @@ export function validateCrossDocument(
 
     // Check for supplier name mismatch with same tax ID
     if (
-      other.supplier_tax_id &&
-      invoice.supplier_tax_id &&
-      other.supplier_tax_id === invoice.supplier_tax_id &&
-      other.supplier_name !== invoice.supplier_name
+      otherNorm.supplier_tax_id &&
+      norm.supplier_tax_id &&
+      otherNorm.supplier_tax_id === norm.supplier_tax_id &&
+      otherNorm.supplier_name !== norm.supplier_name
     ) {
       issues.push(
         createIssue(
           docId,
           VALIDATION_RULES.CROSS_DOC_MISMATCH,
           "warning",
-          `Supplier name differs for same tax ID: '${other.supplier_name}' vs '${invoice.supplier_name}'`,
+          `Supplier name differs for same tax ID: '${otherNorm.supplier_name}' vs '${norm.supplier_name}'`,
           "supplier_name"
         )
       );
@@ -352,17 +384,17 @@ export function validateCrossDocument(
 
     // Check for customer name mismatch with same tax ID
     if (
-      other.customer_tax_id &&
-      invoice.customer_tax_id &&
-      other.customer_tax_id === invoice.customer_tax_id &&
-      other.customer_name !== invoice.customer_name
+      otherNorm.customer_tax_id &&
+      norm.customer_tax_id &&
+      otherNorm.customer_tax_id === norm.customer_tax_id &&
+      otherNorm.customer_name !== norm.customer_name
     ) {
       issues.push(
         createIssue(
           docId,
           VALIDATION_RULES.CROSS_DOC_MISMATCH,
           "warning",
-          `Customer name differs for same tax ID: '${other.customer_name}' vs '${invoice.customer_name}'`,
+          `Customer name differs for same tax ID: '${otherNorm.customer_name}' vs '${norm.customer_name}'`,
           "customer_name"
         )
       );
@@ -402,7 +434,7 @@ function calculateFinancialConsistencyInternal(
   // Handle null subtotal
   if (subtotal === null) {
     discrepancies.push("Subtotal is missing");
-  } else {
+  } else if (lineItems.length > 0) {
     const subtotalNum = Number(subtotal);
     if (Number.isNaN(subtotalNum)) {
       discrepancies.push("Subtotal is not a valid number");
@@ -426,7 +458,7 @@ function calculateFinancialConsistencyInternal(
     const taxNum = tax !== null ? Number(tax) : 0;
     if (Number.isNaN(totalNum) || (tax !== null && Number.isNaN(taxNum))) {
       discrepancies.push("Total is not a valid number");
-    } else {
+    } else if (lineItems.length > 0) {
       const calculatedTotal = calculatedSubtotal + taxNum;
       const totalDiff = Math.abs(calculatedTotal - totalNum);
       const totalMatches = totalDiff <= Math.abs(totalNum * tolerance);
