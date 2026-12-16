@@ -1,10 +1,19 @@
 /**
  * Environment configuration with Zod validation
+ * Loads from root .env (single source of truth for entire monorepo)
  */
 import dotenv from 'dotenv';
 import { z } from 'zod';
+import { fileURLToPath } from 'url';
+import { dirname, join } from 'path';
 
-dotenv.config();
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+// src/config → src → apps/api → apps → root (4 levels up)
+const rootDir = join(__dirname, '..', '..', '..', '..');
+
+// Load root .env explicitly (works regardless of cwd)
+dotenv.config({ path: join(rootDir, '.env') });
 
 const envSchema = z.object({
   // Application

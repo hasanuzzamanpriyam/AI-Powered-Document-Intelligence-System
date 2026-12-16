@@ -33,17 +33,20 @@ Monorepo for uploading invoices/documents (PDF, images, spreadsheets), extractin
    pnpm install
    ```
 
-2. **Copy and configure environment**
+2. **Copy and configure environment** (single file at repo root)
    ```bash
    cp .env.example .env
    ```
    Edit `.env` and set real values for:
    - `GEMINI_API_KEY` — Google Gemini API key (required for extraction & embeddings)
    - `BETTER_AUTH_SECRET` — Random string ≥32 chars (e.g., `openssl rand -base64 32`)
-   - `DATABASE_URL` — PostgreSQL connection (default: `postgresql://postgres:postgres@localhost:5432/document_intelligence`)
+   - `DATABASE_URL` — PostgreSQL connection (default: `postgresql://postgres:postgres@localhost:5432/document_intelligence?schema=public`)
    - `REDIS_URL` — Redis connection (default: `redis://localhost:6379`)
    - `BETTER_AUTH_URL` — API base URL (default: `http://localhost:3000`)
    - `WEB_URL` — Frontend URL (default: `http://localhost:3001`)
+   - `NEXT_PUBLIC_API_URL` — API base for web (default: `http://localhost:3000/api`)
+
+   > **Note:** The root `.env` is the **single source of truth** for both API and Web. The API explicitly loads it from the monorepo root regardless of working directory. There is no `apps/api/.env` — do not create one.
 
 3. **Start infrastructure (PostgreSQL + Redis)**
    ```bash

@@ -89,3 +89,27 @@ The system is a Turborepo monorepo with a Next.js frontend, Fastify API, BullMQ 
 - API key auth supported via `x-api-key`; Bearer JWT verification path included.
 - Env vars validated via Zod on startup.
 - No fake secrets in repo; use `.env.example`.
+
+## Environment Configuration
+
+**Single source of truth:** The root `.env` file (copied from `.env.example`) is the only environment file. Both API and Web consume it.
+
+- **Root `.env`** → loaded by API explicitly via `dotenv.config({ path: join(rootDir, '.env') })` in `apps/api/src/config/env.ts`
+- **Web** → uses `NEXT_PUBLIC_*` variables from root `.env` (Next.js loads it automatically from project root)
+
+### Required Variables
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `GEMINI_API_KEY` | Google Gemini API key (extraction + embeddings) | — |
+| `DATABASE_URL` | PostgreSQL + pgvector connection | `postgresql://postgres:postgres@localhost:5432/document_intelligence?schema=public` |
+| `REDIS_URL` | Redis connection for BullMQ | `redis://localhost:6379` |
+| `BETTER_AUTH_SECRET` | Session secret (≥32 chars) | — |
+| `BETTER_AUTH_URL` | API base URL | `http://localhost:3000` |
+| `WEB_URL` | Frontend URL (CORS) | `http://localhost:3001` |
+| `NEXT_PUBLIC_API_URL` | API base for web client | `http://localhost:3000/api` |
+| `NODE_ENV` | Environment | `development` |
+| `PORT` | API port | `3000` |
+| `UPLOAD_DIR` | Local file storage | `./uploads` |
+
+> **Do not create** `apps/api/.env` or `apps/web/.env` — they are ignored and cause drift.
